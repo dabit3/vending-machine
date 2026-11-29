@@ -3,7 +3,6 @@ import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import { logAudit } from "./auditLog";
 import { codeValueSummary, type CodeTerms } from "../lib/block-value";
-import { codeExpiry } from "../lib/code-expiry";
 import { claimInstructionsCopyText } from "../lib/claim-instructions";
 
 const MAX_ERROR_LENGTH = 300;
@@ -218,6 +217,25 @@ export type ClaimEmailCode = {
   expiresAt?: number;
 };
 
+// Server-generated emails cannot know the recipient's local timezone, so
+// include the exact UTC time and timezone rather than a bare calendar date
+// that could shift a day ahead for attendees west of UTC.
+function formatEmailExpiry(expiresAt: number | undefined): string | null {
+  if (expiresAt === undefined) return null;
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  }).format(new Date(expiresAt));
+  return expiresAt <= Date.now()
+    ? `Expired ${formatted}`
+    : `Redeem by ${formatted}`;
+}
+
 export function formatClaimEmail(args: {
   eventName: string;
   eventSlug: string;
@@ -242,7 +260,7 @@ export function formatClaimEmail(args: {
     const value = item.creditAmount
       ? codeValueSummary(item.creditAmount, item.terms)
       : null;
-    const expiry = codeExpiry(item.expiresAt);
+    const expiry = formatEmailExpiry(item.expiresAt);
     const lines: string[] = [];
     if (item.codeType) lines.push(item.codeType);
     if (value) {
@@ -251,7 +269,7 @@ export function formatClaimEmail(args: {
       );
     }
     lines.push(`Code: ${item.code}`);
-    if (expiry) lines.push(expiry.label);
+    if (expiry) lines.push(expiry);
     return lines.join("\n");
   });
 
@@ -277,7 +295,7 @@ export function formatClaimEmail(args: {
       const value = item.creditAmount
         ? codeValueSummary(item.creditAmount, item.terms)
         : null;
-      const expiry = codeExpiry(item.expiresAt);
+      const expiry = formatEmailExpiry(item.expiresAt);
       const headerParts: string[] = [];
       if (item.codeType) {
         headerParts.push(
@@ -293,7 +311,7 @@ export function formatClaimEmail(args: {
         );
       }
       const expiryHtml = expiry
-        ? `<div style="font-size:13px;color:#52525b;margin-top:8px;">${escapeHtml(expiry.label)}</div>`
+        ? `<div style="font-size:13px;color:#52525b;margin-top:8px;">${escapeHtml(expiry)}</div>`
         : "";
       return `<div style="border:1px solid #e4e4e7;border-radius:10px;background:#fafafa;padding:16px 20px;margin:12px 0;">
         ${headerParts.join("")}

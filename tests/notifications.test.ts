@@ -210,6 +210,7 @@ describe("sendClaimEmail", () => {
     expect(body.subject).toBe("Your Summit <2030> credit code");
     expect(body.text).toContain("DEVIN-9999");
     expect(body.text).toContain("$20 in credits");
+    expect(body.text).toContain("UTC");
     expect(body.text).toContain("Devin (https://app.devin.ai/)");
     expect(body.text).toContain("https://trydevin.ai/my-codes");
     expect(body.text).toContain(`https://trydevin.ai/${event.slug}`);
