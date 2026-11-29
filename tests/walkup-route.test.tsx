@@ -170,3 +170,22 @@ test("AdminNav highlights Events while on /wu/<slug>", async () => {
   expect(html).toContain('href="/admin"');
   expect(html).toContain('aria-current="page"');
 });
+
+test("proxy.ts protects /wu and /wu/<slug> without intercepting public /wu-* event slugs", async () => {
+  const { createRouteMatcher } = await vi.importActual<
+    typeof import("@clerk/nextjs/server")
+  >("@clerk/nextjs/server");
+  const { readFileSync } = await import("node:fs");
+  const source = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+  const match = source.match(/createRouteMatcher\(\[([^\]]+)\]\)/);
+  expect(match).toBeTruthy();
+  const patterns = [...match![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  const isAdminRoute = createRouteMatcher(patterns);
+  const req = (pathname: string) =>
+    ({ nextUrl: { pathname } }) as Parameters<typeof isAdminRoute>[0];
+
+  expect(isAdminRoute(req("/wu"))).toBe(true);
+  expect(isAdminRoute(req("/wu/sf-hackathon"))).toBe(true);
+  expect(isAdminRoute(req("/wu-meetup"))).toBe(false);
+  expect(isAdminRoute(req("/wu-meetup/qr"))).toBe(false);
+});
