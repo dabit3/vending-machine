@@ -389,6 +389,7 @@ export const sendClaimEmail = internalAction({
     instructions: v.optional(v.string()),
     contactEmail: v.optional(v.string()),
     attempt: v.optional(v.number()),
+    idempotencyKey: v.optional(v.string()),
     codes: v.array(
       v.object({
         code: v.string(),
@@ -426,10 +427,8 @@ export const sendClaimEmail = internalAction({
       contactEmail: args.contactEmail,
       siteUrl,
     });
-    const idempotencyKey = `claim-${args.eventId}-${args.email}-${args.codes
-      .map((c) => c.code)
-      .sort()
-      .join(",")}`.slice(0, 256);
+    const idempotencyKey =
+      args.idempotencyKey ?? `claim-${args.eventId}-${crypto.randomUUID()}`;
 
     let failureReason: string | null = null;
     let retryable = false;
@@ -472,7 +471,7 @@ export const sendClaimEmail = internalAction({
         await ctx.scheduler.runAfter(
           delayMs,
           internal.notifications.sendClaimEmail,
-          { ...args, attempt: attempt + 1 }
+          { ...args, attempt: attempt + 1, idempotencyKey }
         );
         return {
           sent: false as const,

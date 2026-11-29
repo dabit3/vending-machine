@@ -315,6 +315,34 @@ describe("sendClaimEmail", () => {
     expect(webhookBody).toContain("Claim email failed");
     expect(webhookBody).not.toContain("SECRET-DO-NOT-LEAK");
   });
+
+  test("uses distinct Idempotency-Key values across separate claims of the same code", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test_123");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ id: "em_1" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { t, event } = await setupWithRequest();
+    const payload = {
+      eventId: event.id,
+      email: "attendee@example.com",
+      eventName: "Summit",
+      eventSlug: event.slug,
+      codes: [{ code: "RECLAIM-1" }],
+    };
+
+    await t.action(internal.notifications.sendClaimEmail, payload);
+    await t.action(internal.notifications.sendClaimEmail, payload);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const key1 = fetchMock.mock.calls[0][1].headers["Idempotency-Key"];
+    const key2 = fetchMock.mock.calls[1][1].headers["Idempotency-Key"];
+    expect(key1).toBeTruthy();
+    expect(key2).toBeTruthy();
+    expect(key1).not.toBe(key2);
+    expect(key1).not.toContain("RECLAIM-1");
+  });
 });
 
 describe("claim email scheduling", () => {
