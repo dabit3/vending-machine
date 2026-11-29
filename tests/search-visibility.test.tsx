@@ -221,8 +221,17 @@ test("next.config.ts sets default-deny X-Robots-Tag and allows only public route
       headers: [{ key: "X-Robots-Tag", value: "index, follow" }],
     },
     {
-      source: "/my-codes/get-started",
+      source: "/get-started",
       headers: [{ key: "X-Robots-Tag", value: "index, follow" }],
     },
   ]);
+});
+
+test("next.config.ts permanently redirects /my-codes/get-started to /get-started", async () => {
+  const rules = await nextConfig.redirects!();
+  expect(rules).toContainEqual({
+    source: "/my-codes/get-started",
+    destination: "/get-started",
+    permanent: true,
+  });
 });

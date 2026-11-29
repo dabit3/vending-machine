@@ -145,7 +145,7 @@ export default function MyCodesPage() {
               variant="outline"
               size="sm"
               className="self-start sm:self-auto"
-              render={<Link href="/my-codes/get-started" />}
+              render={<Link href="/get-started" />}
               nativeButton={false}
             >
               Get started with Devin

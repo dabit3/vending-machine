@@ -1,11 +1,12 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import GetStartedPage from "../app/my-codes/get-started/page";
+import GetStartedPage, { metadata } from "../app/get-started/page";
 
 vi.mock("../components/SiteHeader", () => ({ default: () => <header /> }));
 vi.mock("../components/SiteFooter", () => ({ default: () => <footer /> }));
 
 test("explains applying the code under Plans and links the core docs", () => {
+  expect(metadata.alternates?.canonical).toBe("/get-started");
   const html = renderToStaticMarkup(<GetStartedPage />);
   expect(html).toContain('href="https://app.devin.ai/settings/plans"');
   expect(html).toContain("Enter your code at checkout");

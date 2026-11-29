@@ -57,6 +57,7 @@ describe("sendApprovalEmail", () => {
 
   test("marks access request as sent when Resend succeeds", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test_123");
+    vi.stubEnv("SITE_URL", "https://trydevin.ai");
     const fetchMock = vi
       .fn()
       .mockResolvedValue(new Response(JSON.stringify({ id: "em_1" }), { status: 200 }));
@@ -74,6 +75,8 @@ describe("sendApprovalEmail", () => {
     });
 
     expect(result).toEqual({ sent: true });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(body.text).toContain("https://trydevin.ai/get-started");
     const req = await t.run((ctx) => ctx.db.get(requestId));
     expect(req?.emailStatus).toBe("sent");
     expect(req?.emailError).toBeUndefined();
@@ -212,10 +215,12 @@ describe("sendClaimEmail", () => {
     expect(body.text).toContain("$20 in credits");
     expect(body.text).toContain("UTC");
     expect(body.text).toContain("Devin (https://app.devin.ai/)");
+    expect(body.text).toContain("https://trydevin.ai/get-started");
     expect(body.text).toContain("https://trydevin.ai/my-codes");
     expect(body.text).toContain(`https://trydevin.ai/${event.slug}`);
     expect(body.text).toContain("support@cognition.ai");
     expect(body.html).toContain("Summit &lt;2030&gt;");
+    expect(body.html).toContain('href="https://trydevin.ai/get-started"');
     expect(body.html).toContain("DEVIN-9999");
     expect(body.html).not.toContain("<2030>");
   });
