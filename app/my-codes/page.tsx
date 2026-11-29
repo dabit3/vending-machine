@@ -166,7 +166,7 @@ export default function MyCodesPage() {
               </CardHeader>
               <CardContent>
                 <SignInButton
-                  mode="modal"
+                  mode="redirect"
                   forceRedirectUrl="/my-codes"
                   signUpForceRedirectUrl="/my-codes"
                   withSignUp
@@ -179,7 +179,7 @@ export default function MyCodesPage() {
                 <p className="mt-3 text-center text-sm text-muted-foreground">
                   New here?{" "}
                   <SignUpButton
-                    mode="modal"
+                    mode="redirect"
                     forceRedirectUrl="/my-codes"
                     signInForceRedirectUrl="/my-codes"
                   >

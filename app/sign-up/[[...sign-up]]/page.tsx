@@ -19,12 +19,20 @@ export const metadata: Metadata = {
 export default async function SignUpPage({
   searchParams,
 }: {
-  searchParams: Promise<{ redirect_url?: string | string[] }>;
+  searchParams: Promise<{
+    redirect_url?: string | string[];
+    sign_up_force_redirect_url?: string | string[];
+    sign_in_force_redirect_url?: string | string[];
+  }>;
 }) {
-  const returnTo = safeReturnPath((await searchParams).redirect_url);
+  const params = await searchParams;
+  const returnTo =
+    safeReturnPath(params.redirect_url) ??
+    safeReturnPath(params.sign_up_force_redirect_url) ??
+    safeReturnPath(params.sign_in_force_redirect_url);
   return (
     <div className="flex min-h-screen flex-col">
-      <SiteHeader />
+      <SiteHeader showSignIn={false} />
       <main
         id="main-content"
         className="relative flex flex-1 flex-col items-center justify-center gap-8 px-4 py-10 sm:px-6 sm:py-16"
