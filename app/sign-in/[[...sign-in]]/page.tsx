@@ -28,7 +28,7 @@ export default async function SignInPage({
     safeReturnPath(params.sign_in_force_redirect_url) ??
     safeReturnPath(params.sign_up_force_redirect_url);
   const isAdminReturn =
-    returnTo !== undefined && /^\/admin(?:[/?]|$)/.test(returnTo);
+    returnTo !== undefined && /^\/(?:admin|wu)(?:[/?]|$)/.test(returnTo);
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader showSignIn={false} />

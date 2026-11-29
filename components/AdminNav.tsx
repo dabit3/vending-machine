@@ -32,7 +32,10 @@ export default function AdminNav() {
       {links.map((link) => {
         const active =
           link.href === "/admin"
-            ? pathname === "/admin" || pathname.startsWith("/admin/events")
+            ? pathname === "/admin" ||
+              pathname.startsWith("/admin/events") ||
+              pathname === "/wu" ||
+              pathname.startsWith("/wu/")
             : pathname.startsWith(link.href);
         return (
           <Link

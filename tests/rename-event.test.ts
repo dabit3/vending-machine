@@ -73,4 +73,18 @@ test("creating or updating an event cannot claim a reserved static route slug li
       slug: "get-started",
     })
   ).rejects.toThrow('Slug "get-started" is reserved');
+
+  const wuNamed = await admin.mutation(api.events.create, {
+    name: "WU",
+    slug: "wu",
+  });
+  expect(wuNamed.slug).toMatch(/^event-[a-z0-9]+$/);
+
+  await expect(
+    admin.mutation(api.events.update, {
+      id,
+      name: "Meetup",
+      slug: "wu",
+    })
+  ).rejects.toThrow('Slug "wu" is reserved');
 });
