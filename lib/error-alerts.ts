@@ -214,6 +214,7 @@ export async function sendErrorAlert(
     const res = await fetch(webhookUrl.href, {
       method: "POST",
       headers,
+      redirect: "manual",
       body: JSON.stringify({
         text: formatAlertText(entry),
         app: getAppName(),

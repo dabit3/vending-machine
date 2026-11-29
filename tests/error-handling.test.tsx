@@ -261,6 +261,7 @@ describe("runtime error alerts", () => {
       "Content-Type": "application/json",
       "X-Webhook-Secret": "top-secret-token",
     });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
 
     vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "");
     await sendErrorAlert(
