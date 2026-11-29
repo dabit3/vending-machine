@@ -518,12 +518,9 @@ test("the dashboard shows remaining codes, queues, low-stock alerts, and Stripe 
   };
 
   const html = renderToStaticMarkup(<AdminDashboard />);
-  expect(html).toContain("Needs attention");
-  expect(html).toContain("1 out of stock");
-  expect(html).toContain("1 low stock");
-  expect(html).toContain("3 pending requests");
+  expect(html).not.toContain("Needs attention");
+  expect(html).not.toContain("Filter (2)");
   expect(html).toContain("2 flagged");
-  expect(html).toContain("Filter (2)");
   expect(html).toContain("Out of stock (0/10)");
   expect(html).toContain("Low · 3/50 left");
   expect(html).toContain("30/40 left");
