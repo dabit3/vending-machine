@@ -766,6 +766,7 @@ export const create = mutation({
     }
     const base = slugify(args.slug?.trim() || args.name);
     if (!base) throw new Error("Event name must contain letters or numbers");
+    const prefix = RESERVED_SLUGS.has(base) ? "event" : base;
     let slug = base;
     while (
       RESERVED_SLUGS.has(slug) ||
@@ -774,7 +775,7 @@ export const create = mutation({
         .withIndex("by_slug", (q) => q.eq("slug", slug))
         .unique())
     ) {
-      slug = `${base}-${Math.random().toString(36).slice(2, 8)}`;
+      slug = `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
     }
     const eventDate = normalizeEventDate(args.eventDate);
     const allowedDomains = resolveAllowedDomains(
