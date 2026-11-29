@@ -4,6 +4,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { internal } from "./_generated/api";
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isEventAdmin, requireEventAdmin } from "./admins";
@@ -14,7 +15,7 @@ import { codeTerms } from "./codeTerms";
 import { claimHistory } from "./claimCooldown";
 import { dropTypeIfEmpty } from "./codes";
 import { notExpired } from "./codeExpiry";
-import { resolveViewer } from "./identity";
+import { resolveViewer, viewerEmail } from "./identity";
 import { canonicalIdentityKey } from "../lib/attendee-identity";
 import { cleanClaimantName } from "../lib/claimant-name";
 import { CLAIM_WINDOW_DAYS, formatClaimDate } from "../lib/claim-cooldown";
@@ -133,6 +134,30 @@ async function describeCode(
     terms: await codeTerms(ctx, code),
     expiresAt: code.expiresAt,
   };
+}
+
+// Schedules a Resend copy of newly dispensed codes when email delivery is
+// configured and the attendee has a verified email address. Never throws or
+// delays the claim itself.
+async function scheduleClaimEmail(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  recipientEmail: string | null,
+  codes: Awaited<ReturnType<typeof describeCode>>[]
+): Promise<string | undefined> {
+  if (!recipientEmail || codes.length === 0 || !process.env.RESEND_API_KEY) {
+    return undefined;
+  }
+  await ctx.scheduler.runAfter(0, internal.notifications.sendClaimEmail, {
+    eventId: event._id,
+    email: recipientEmail,
+    eventName: event.name,
+    eventSlug: event.slug,
+    instructions: event.claimInstructions,
+    contactEmail: event.contactEmail,
+    codes,
+  });
+  return recipientEmail;
 }
 
 // Highest-claimKey open code in one block (the "sentinel" subscribed to by
@@ -710,6 +735,8 @@ export const claim = mutation({
     };
 
     const reserved = await reservedFor(ctx, event, key);
+    const recipientEmail =
+      viewer.kind === "email" ? viewer.key : await viewerEmail(ctx);
 
     if (all) {
       // One code from every open block the attendee has none from yet. A
@@ -743,11 +770,22 @@ export const claim = mutation({
           describeCode(ctx, event, c)
         )
       );
+      const dispensedCodes =
+        dispensed.length > 0
+          ? await Promise.all(dispensed.map((c) => describeCode(ctx, event, c)))
+          : [];
+      const emailedTo = await scheduleClaimEmail(
+        ctx,
+        event,
+        recipientEmail,
+        dispensedCodes
+      );
       return {
         ok: true as const,
         ...codes[0],
         alreadyClaimed: dispensed.length === 0,
         codes,
+        ...(emailedTo ? { emailedTo } : {}),
       };
     }
 
@@ -776,6 +814,15 @@ export const claim = mutation({
     });
     await recordClaim();
     const code = await describeCode(ctx, event, available);
-    return { ok: true as const, ...code, alreadyClaimed: false, codes: [code] };
+    const emailedTo = await scheduleClaimEmail(ctx, event, recipientEmail, [
+      code,
+    ]);
+    return {
+      ok: true as const,
+      ...code,
+      alreadyClaimed: false,
+      codes: [code],
+      ...(emailedTo ? { emailedTo } : {}),
+    };
   },
 });

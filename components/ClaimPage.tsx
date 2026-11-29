@@ -17,6 +17,7 @@ import {
   OctagonX,
   PackageOpen,
   QrCode,
+  Share2,
   ShieldCheck,
   SearchX,
   Undo2,
@@ -46,6 +47,7 @@ import {
 } from "@/lib/event-date";
 import { CLAIM_WINDOW_DAYS, formatClaimDate } from "@/lib/claim-cooldown";
 import { copyText } from "@/lib/clipboard";
+import { formatShareCodeText, shareCode } from "@/lib/share-code";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
 import { RedemptionInstructions } from "@/components/RedemptionInstructions";
@@ -101,6 +103,7 @@ type ClaimResult =
       // Every code the attendee holds from the event: one, or one per block
       // when the event dispenses all of them.
       codes?: ClaimedCode[];
+      emailedTo?: string;
     })
   | { ok: false; error: string };
 
@@ -343,6 +346,24 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
     );
   }
 
+  async function handleShare(codes: ClaimedCode[]) {
+    if (!event) return;
+    const payload = formatShareCodeText({
+      eventName: event.name,
+      eventSlug: slug,
+      codes,
+      origin: origin || undefined,
+    });
+    const outcome = await shareCode(payload);
+    if (outcome === "copied") {
+      toast.success("Code details copied to clipboard");
+    } else if (outcome === "failed") {
+      toast.error("Couldn't share or copy automatically", {
+        description: "Select the code and copy it manually.",
+      });
+    }
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <SiteHeader width="card" />
@@ -398,11 +419,13 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
               contactEmail={event.contactEmail}
               codes={receiptCodes}
               alreadyClaimed={result.alreadyClaimed}
+              emailedTo={result.emailedTo}
               pendingTypes={pendingTypes}
               collecting={submitting}
               onCollect={() => handleClaim()}
               copied={copied}
               onCopy={copyCode}
+              onShare={handleShare}
             />
           ) : eligibility?.eligible && eligibility.claimed ? (
             <Receipt
@@ -421,6 +444,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
               onCollect={() => handleClaim()}
               copied={copied}
               onCopy={copyCode}
+              onShare={handleShare}
             />
           ) : (
             <div className="perspective-distant">
@@ -1283,14 +1307,21 @@ function CopyCodeButton({
   copied,
   onCopy,
   label = "Copy code",
+  className,
 }: {
   code: string;
   copied: boolean;
   onCopy: (code: string) => void;
   label?: string;
+  className?: string;
 }) {
   return (
-    <Button variant="brand" size="lg" onClick={() => onCopy(code)}>
+    <Button
+      variant="brand"
+      size="lg"
+      className={className}
+      onClick={() => onCopy(code)}
+    >
       {copied ? (
         <>
           <Check
@@ -1330,11 +1361,13 @@ function Receipt({
   contactEmail,
   codes,
   alreadyClaimed,
+  emailedTo,
   pendingTypes,
   collecting,
   onCollect,
   copied,
   onCopy,
+  onShare,
 }: {
   eventName: string;
   instructions?: string;
@@ -1342,12 +1375,14 @@ function Receipt({
   // One code, or one per block when the event dispenses all of them.
   codes: ClaimedCode[];
   alreadyClaimed: boolean;
+  emailedTo?: string;
   // Blocks the attendee has no code from yet that can dispense one now.
   pendingTypes: string[];
   collecting: boolean;
   onCollect: () => void;
   copied: string | null;
   onCopy: (code: string) => void;
+  onShare: (codes: ClaimedCode[]) => void;
 }) {
   const single = codes.length === 1 ? codes[0] : null;
   const value = single?.creditAmount
@@ -1487,14 +1522,41 @@ function Receipt({
           </Alert>
         ) : null}
 
+        {emailedTo ? (
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Mail className="size-3.5 shrink-0" aria-hidden />
+            <span>Sent a copy to {emailedTo}</span>
+          </p>
+        ) : null}
+
         <div className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-500 delay-[450ms] flex flex-col gap-2 motion-reduce:animate-none">
           {single ? (
-            <CopyCodeButton
-              code={single.code}
-              copied={copied === single.code}
-              onCopy={onCopy}
-            />
-          ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <CopyCodeButton
+                code={single.code}
+                copied={copied === single.code}
+                onCopy={onCopy}
+                className="sm:flex-1"
+              />
+              <Button
+                variant="outline"
+                size="lg"
+                onClick={() => onShare([single])}
+              >
+                <Share2 data-icon="inline-start" />
+                Share
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="outline"
+              size="lg"
+              onClick={() => onShare(codes)}
+            >
+              <Share2 data-icon="inline-start" />
+              Share codes
+            </Button>
+          )}
           {instructions ? (
             <RedeemInstructionsDialog
               eventName={eventName}

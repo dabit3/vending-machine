@@ -25,11 +25,18 @@ type MockEvent = {
   viewerIsAdmin: boolean;
 };
 
+type MockClaimedCode = {
+  code: string;
+  codeType?: string;
+  creditAmount?: string;
+};
+
 type MockEligibility = {
   eligible: true;
   identity: string;
   instructionsViewed: boolean;
-  claimed?: undefined;
+  claimed?: MockClaimedCode;
+  claimedCodes?: MockClaimedCode[];
 };
 
 const state = vi.hoisted(() => ({
@@ -152,4 +159,29 @@ test("custom claimMessage replaces the default eligible-attendee message", () =>
   const noInstructionsHtml = renderToStaticMarkup(<ClaimPage slug="launch" />);
   expect(noInstructionsHtml).toContain("<strong>Devin</strong>");
   expect(noInstructionsHtml).toContain("Dispense my code");
+});
+
+test("claimed receipt renders Copy code and Share buttons for single code", () => {
+  state.eligibility!.claimed = { code: "DEVIN-123", codeType: "Pro", creditAmount: "20" };
+  state.eligibility!.claimedCodes = [state.eligibility!.claimed];
+  const html = renderToStaticMarkup(<ClaimPage slug="launch" />);
+  expect(html).toContain("DEVIN-123");
+  expect(html).toContain("Copy code");
+  expect(html).toContain(">Share<");
+});
+
+test("claimed receipt renders per-code Copy and Share codes buttons for multi-code events", () => {
+  state.event!.claimMode = "all";
+  const codes = [
+    { code: "PRO-111", codeType: "Pro", creditAmount: "20" },
+    { code: "MAX-222", codeType: "Max", creditAmount: "200" },
+  ];
+  state.eligibility!.claimed = codes[0];
+  state.eligibility!.claimedCodes = codes;
+  const html = renderToStaticMarkup(<ClaimPage slug="launch" />);
+  expect(html).toContain("PRO-111");
+  expect(html).toContain("MAX-222");
+  expect(html).toContain("Copy Pro code");
+  expect(html).toContain("Copy Max code");
+  expect(html).toContain("Share codes");
 });

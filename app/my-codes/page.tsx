@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   LogIn,
+  Share2,
   Ticket,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { api } from "@/convex/_generated/api";
 import { formatEventDateRange } from "@/lib/event-date";
 import { codeExpiry } from "@/lib/code-expiry";
 import { copyText } from "@/lib/clipboard";
+import { formatShareCodeText, shareCode } from "@/lib/share-code";
 import { cn } from "@/lib/utils";
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
@@ -98,6 +100,31 @@ export default function MyCodesPage() {
     setCopiedId(id);
     toast.success("Code copied to clipboard");
     setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 2000);
+  }
+
+  async function handleShare(item: NonNullable<typeof codes>[number]) {
+    const payload = formatShareCodeText({
+      eventName: item.event?.name ?? "Try Devin",
+      eventSlug: item.event?.slug,
+      codes: [
+        {
+          code: item.code,
+          codeType: item.codeType,
+          creditAmount: item.event?.creditAmount,
+          terms: item.terms,
+          expiresAt: item.expiresAt,
+        },
+      ],
+      origin: typeof window !== "undefined" ? window.location.origin : undefined,
+    });
+    const outcome = await shareCode(payload);
+    if (outcome === "copied") {
+      toast.success("Code details copied to clipboard");
+    } else if (outcome === "failed") {
+      toast.error("Couldn't share or copy automatically", {
+        description: "Select the code and copy it manually.",
+      });
+    }
   }
 
   return (
@@ -256,7 +283,15 @@ export default function MyCodesPage() {
                       </div>
                     ) : null}
                   </CardContent>
-                  <CardFooter className="justify-end">
+                  <CardFooter className="justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleShare(item)}
+                    >
+                      <Share2 data-icon="inline-start" />
+                      Share
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"

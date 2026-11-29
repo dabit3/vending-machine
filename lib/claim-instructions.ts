@@ -96,3 +96,23 @@ export function claimInstructionsMode(
   }
   return "custom";
 }
+
+// Instructions as attendees see them: exact legacy Pro/Max presets show the
+// current wording.
+export function resolveClaimInstructions(value: string): string {
+  const mode = claimInstructionsMode(value);
+  return mode === "pro" || mode === "max"
+    ? CLAIM_INSTRUCTION_PRESETS[mode].text
+    : value;
+}
+
+// Pasteable plain text: Markdown links become "label (url)" and emphasis
+// markers are dropped; list numbering and indentation are kept.
+export function claimInstructionsCopyText(value: string): string {
+  return resolveClaimInstructions(value)
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label: string, url: string) =>
+      label === url ? url : `${label} (${url})`
+    )
+    .replace(/(\*\*|__)(.+?)\1/g, "$2")
+    .trim();
+}
