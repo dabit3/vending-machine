@@ -5,6 +5,15 @@ const nextConfig: NextConfig = {
   env: {
     IS_DEVIN: process.env.IS_DEVIN || "",
   },
+  async redirects() {
+    return [
+      {
+        source: "/my-codes/get-started",
+        destination: "/get-started",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
@@ -28,7 +37,7 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "index, follow" }],
       },
       {
-        source: "/my-codes/get-started",
+        source: "/get-started",
         headers: [{ key: "X-Robots-Tag", value: "index, follow" }],
       },
       {

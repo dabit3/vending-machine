@@ -137,8 +137,12 @@ export const sendApprovalEmail = internalAction({
       return { sent: false as const, skipped: true as const };
     }
     const from = process.env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev";
-    const siteUrl = process.env.SITE_URL ?? "http://localhost:3000";
+    const siteUrl = (process.env.SITE_URL ?? "http://localhost:3000").replace(
+      /\/+$/,
+      ""
+    );
     const claimUrl = `${siteUrl}/${args.eventSlug}`;
+    const getStartedUrl = `${siteUrl}/get-started`;
 
     let failureReason: string | null = null;
     try {
@@ -153,10 +157,10 @@ export const sendApprovalEmail = internalAction({
           to: [args.email],
           subject: `You're approved for ${args.eventName}`,
           text: args.reserved
-            ? `Your access request for ${args.eventName} was approved. A credit code has been reserved for you.\n\nClaim it here: ${claimUrl}\n\nSign in with this email address (${args.email}) to dispense your code.`
+            ? `Your access request for ${args.eventName} was approved. A credit code has been reserved for you.\n\nClaim it here: ${claimUrl}\n\nSign in with this email address (${args.email}) to dispense your code.\n\nGet started with Devin: ${getStartedUrl}`
             : args.alreadyClaimed
-              ? `Your access request for ${args.eventName} was approved. You already have a credit code for this event.\n\nView it here: ${claimUrl}\n\nSign in with this email address (${args.email}) to see your code.`
-              : `Your access request for ${args.eventName} was approved.\n\nVisit ${claimUrl} and sign in with this email address (${args.email}) to claim a code if one becomes available.`,
+              ? `Your access request for ${args.eventName} was approved. You already have a credit code for this event.\n\nView it here: ${claimUrl}\n\nSign in with this email address (${args.email}) to see your code.\n\nGet started with Devin: ${getStartedUrl}`
+              : `Your access request for ${args.eventName} was approved.\n\nVisit ${claimUrl} and sign in with this email address (${args.email}) to claim a code if one becomes available.\n\nGet started with Devin: ${getStartedUrl}`,
         }),
         signal: AbortSignal.timeout(RESEND_TIMEOUT_MS),
       });
@@ -247,6 +251,7 @@ export function formatClaimEmail(args: {
   const baseUrl = args.siteUrl.replace(/\/+$/, "");
   const eventUrl = `${baseUrl}/${args.eventSlug}`;
   const myCodesUrl = `${baseUrl}/my-codes`;
+  const getStartedUrl = `${baseUrl}/get-started`;
   const multiple = args.codes.length > 1;
   const subject = multiple
     ? `Your ${args.eventName} credit codes`
@@ -283,7 +288,7 @@ export function formatClaimEmail(args: {
     textSections.push(`How to redeem:\n${resolvedInstructions}`);
   }
   textSections.push(
-    `View all your codes anytime: ${myCodesUrl}\nEvent page: ${eventUrl}`
+    `Get started with Devin: ${getStartedUrl}\nView all your codes anytime: ${myCodesUrl}\nEvent page: ${eventUrl}`
   );
   if (args.contactEmail) {
     textSections.push(`Questions? Contact ${args.contactEmail}.`);
@@ -346,6 +351,8 @@ export function formatClaimEmail(args: {
       ${htmlBlocks}
       ${instructionsHtml}
       <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4e4e7;font-size:13px;color:#52525b;">
+        <a href="${escapeHtml(getStartedUrl)}" style="color:#09090b;font-weight:500;">Get started with Devin</a>
+        &nbsp;&middot;&nbsp;
         <a href="${escapeHtml(myCodesUrl)}" style="color:#09090b;font-weight:500;">View all your codes</a>
         &nbsp;&middot;&nbsp;
         <a href="${escapeHtml(eventUrl)}" style="color:#52525b;">Event page</a>

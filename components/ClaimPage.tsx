@@ -962,7 +962,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                           variant="ghost"
                           size="sm"
                           className="self-center text-muted-foreground"
-                          render={<Link href="/my-codes/get-started" />}
+                          render={<Link href="/get-started" />}
                           nativeButton={false}
                         >
                           Get started with Devin
@@ -1565,7 +1565,7 @@ function Receipt({
           ) : null}
           <Button
             variant="outline"
-            render={<Link href="/my-codes/get-started" />}
+            render={<Link href="/get-started" />}
             nativeButton={false}
           >
             Get started with Devin

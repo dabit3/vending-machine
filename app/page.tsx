@@ -112,7 +112,7 @@ export default function Home() {
                   My codes
                 </Link>
                 <Link
-                  href="/my-codes/get-started"
+                  href="/get-started"
                   className={cn(
                     buttonVariants({ variant: "ghost", size: "lg" }),
                     HERO_BUTTON,

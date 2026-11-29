@@ -89,7 +89,7 @@ test("signed-in visitors see their 3 newest events, newest first, with a View al
   expect(html).toContain("Welcome back");
   expect(html).toMatch(/<h2\b[^>]*>Your events<\/h2>/);
   expect(html).toContain('href="/my-codes"');
-  expect(html).toContain('href="/my-codes/get-started"');
+  expect(html).toContain('href="/get-started"');
   expect(html).not.toContain("Scan to claim");
   expect(html).toMatch(/<section class="(?:(?!\bhidden lg:flex\b)[^"])*" aria-label="Your events"/);
   expect(html.indexOf('href="/upcoming"')).toBeLessThan(html.indexOf('href="/today"'));

@@ -51,3 +51,26 @@ test("someone who does not manage the event cannot rename it", async () => {
   await expect(t.mutation(api.events.rename, { id, name: "Hijacked" })).rejects.toThrow();
   expect((await t.query(api.events.getBySlug, { slug: "meetup" }))?.name).toBe("Meetup");
 });
+
+test("creating or updating an event cannot claim a reserved static route slug like get-started", async () => {
+  const { admin, id } = await setup();
+  const created = await admin.mutation(api.events.create, {
+    name: "Get Started",
+    slug: "get-started",
+  });
+  expect(created.slug).not.toBe("get-started");
+  expect(created.slug).toMatch(/^event-[a-z0-9]+$/);
+
+  const adminNamed = await admin.mutation(api.events.create, {
+    name: "Admin",
+  });
+  expect(adminNamed.slug).toMatch(/^event-[a-z0-9]+$/);
+
+  await expect(
+    admin.mutation(api.events.update, {
+      id,
+      name: "Meetup",
+      slug: "get-started",
+    })
+  ).rejects.toThrow('Slug "get-started" is reserved');
+});
