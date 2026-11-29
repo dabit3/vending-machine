@@ -289,7 +289,6 @@ export const get = query({
       claimInstructions: event.claimInstructions,
       dynamic: event.dynamic,
       allowedDomains: event.allowedDomains,
-      walkUpSkipsReview: event.walkUpSkipsReview,
       claimMode: event.claimMode,
       identity: eventIdentity(event),
       signInMessage: event.signInMessage,
@@ -724,6 +723,8 @@ export const create = mutation({
     claimInstructions: v.optional(v.string()),
     dynamic: v.optional(v.boolean()),
     allowedDomains: v.optional(v.array(v.string())),
+    // Accepted but ignored: walk-up additions now always skip duplicate
+    // review; kept for admin forms loaded before the toggle was removed.
     walkUpSkipsReview: v.optional(v.boolean()),
     identity: v.optional(identityValidator),
     signInMessage: v.optional(v.string()),
@@ -793,10 +794,6 @@ export const create = mutation({
       claimInstructions: args.claimInstructions?.trim() || undefined,
       dynamic,
       allowedDomains,
-      walkUpSkipsReview:
-        !dynamic && !allowedDomains && args.walkUpSkipsReview
-          ? true
-          : undefined,
       identity: args.identity === "x" ? "x" : undefined,
       signInMessage: args.signInMessage?.trim() || undefined,
       claimMessage: args.claimMessage?.trim() || undefined,
@@ -946,14 +943,6 @@ export const update = mutation({
       ...(args.allowedDomains !== undefined || args.dynamic
         ? { allowedDomains: nextAllowedDomains }
         : {}),
-      // Absent means unchanged, so older admin forms don't clear it. Dynamic
-      // and domain-restricted events have no review step, so enabling either
-      // drops the flag rather than leaving it to resurface later.
-      ...(nextDynamic || nextAllowedDomains
-        ? { walkUpSkipsReview: undefined }
-        : args.walkUpSkipsReview !== undefined
-          ? { walkUpSkipsReview: args.walkUpSkipsReview || undefined }
-          : {}),
       // Older admin forms don't send `identity`; leave the setting untouched
       // rather than resetting the event to email.
       ...(args.identity !== undefined

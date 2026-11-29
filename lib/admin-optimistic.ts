@@ -504,7 +504,6 @@ export function updateEventOptimistic(store: OptimisticLocalStore, args: Functio
     claimInstructions: args.claimInstructions?.trim() || undefined,
     dynamic: nextDynamic,
     ...(args.allowedDomains !== undefined || args.dynamic ? { allowedDomains: nextAllowedDomains } : {}),
-    ...(nextDynamic || nextAllowedDomains ? { walkUpSkipsReview: undefined } : args.walkUpSkipsReview !== undefined ? { walkUpSkipsReview: args.walkUpSkipsReview || undefined } : {}),
     ...(args.identity !== undefined ? { identity: args.identity === "x" ? "x" : undefined } : {}),
     ...(args.signInMessage !== undefined ? { signInMessage: args.signInMessage.trim() || undefined } : {}),
     ...(args.claimMessage !== undefined ? { claimMessage: args.claimMessage.trim() || undefined } : {}),

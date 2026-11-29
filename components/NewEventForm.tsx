@@ -42,7 +42,6 @@ import {
   AllowedDomainsField,
   ClaimAccessPicker,
   EventDatesField,
-  WalkUpReviewToggle,
   ClaimModeToggle,
   IdentityPicker,
   SlugInput,
@@ -145,7 +144,6 @@ export default function NewEventForm({
   const [instructions, setInstructions] = useState("");
   const [accessMode, setAccessMode] = useState<ClaimAccessMode>("list");
   const [allowedDomainsInput, setAllowedDomainsInput] = useState("");
-  const [walkUpSkipsReview, setWalkUpSkipsReview] = useState(false);
   const [identity, setIdentity] = useState<AttendeeIdentity>("email");
   const [signInMessage, setSignInMessage] = useState("");
   const [claimMessage, setClaimMessage] = useState("");
@@ -255,8 +253,6 @@ export default function NewEventForm({
         dynamic,
         allowedDomains:
           accessMode === "domain" ? parsedDomains.domains : undefined,
-        walkUpSkipsReview:
-          accessMode === "list" && walkUpSkipsReview ? true : undefined,
         identity,
         signInMessage: signInMessage || undefined,
         claimMessage: claimMessage || undefined,
@@ -533,7 +529,6 @@ export default function NewEventForm({
                       value={accessMode}
                       onChange={(next) => {
                         setAccessMode(next);
-                        if (next !== "list") setWalkUpSkipsReview(false);
                       }}
                       identity={identity}
                     />
@@ -545,13 +540,7 @@ export default function NewEventForm({
                       />
                     ) : accessMode === "dynamic" ? (
                       <DynamicEventWarning />
-                    ) : (
-                      <WalkUpReviewToggle
-                        id="event-walkup-review"
-                        checked={walkUpSkipsReview}
-                        onChange={setWalkUpSkipsReview}
-                      />
-                    )}
+                    ) : null}
                   </FieldGroup>
                 </details>
               </FieldGroup>

@@ -208,8 +208,7 @@ export const add = mutation({
   args: {
     eventId: v.id("events"),
     emails: v.array(v.string()),
-    // Set by the walk-up page. Combined with the event's
-    // `walkUpSkipsReview` flag, addresses seen in other events are added
+    // Set by the walk-up page. Addresses seen in other events are added
     // directly instead of being held for review.
     walkUp: v.optional(v.boolean()),
   },
@@ -223,7 +222,7 @@ export const add = mutation({
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new Error("Event not found");
     const identity = eventIdentity(event);
-    const skipReview = args.walkUp === true && event.walkUpSkipsReview === true;
+    const skipReview = args.walkUp === true;
     // Walk-up adds report whether the attendee is still inside the claim
     // cooldown, so the page can warn instead of showing a QR that won't work.
     let walkUpRow: { email: string; waived: boolean } | undefined;
@@ -279,8 +278,8 @@ export const add = mutation({
         continue;
       }
       // Emails already signed up for other events (exact or canonical alias)
-      // are held for manual review instead of being added directly, unless
-      // this event lets walk-up additions skip that review.
+      // are held for manual review instead of being added directly, except
+      // for walk-up additions which skip review.
       const canonical = canonicalIdentityKey(email);
       let otherEvents: Doc<"emails">[] = [];
       if (!skipReview) {
