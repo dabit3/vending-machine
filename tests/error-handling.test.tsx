@@ -270,6 +270,15 @@ describe("runtime error alerts", () => {
     expect(fetchMock.mock.calls[1][1].headers).toEqual({
       "Content-Type": "application/json",
     });
+
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "http://hooks.example.com/alert");
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "top-secret-token");
+    const insecureResult = await sendErrorAlert(
+      { source: "server", message: "Plaintext HTTP secret", path: "/admin" },
+      { now: 3_000 }
+    );
+    expect(insecureResult).toEqual({ alerted: false });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   test("/api/error-report forwards authenticated crashes with X-Webhook-Secret and enforces dedupe + per-user and global rate limits", async () => {

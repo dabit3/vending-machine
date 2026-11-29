@@ -82,12 +82,12 @@ export function sanitizeText(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function parseWebhookUrl(raw?: string): string | null {
+function parseWebhookUrl(raw?: string): URL | null {
   if (!raw) return null;
   try {
     const url = new URL(raw.trim());
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    return url.href;
+    return url;
   } catch {
     return null;
   }
@@ -183,6 +183,16 @@ export async function sendErrorAlert(
     return { alerted: false };
   }
 
+  const webhookSecret = parseWebhookSecret(
+    options.webhookSecret ?? process.env.ERROR_ALERT_WEBHOOK_SECRET
+  );
+  if (webhookSecret && webhookUrl.protocol !== "https:") {
+    console.error(
+      "Refusing to send error alert webhook secret over non-HTTPS URL"
+    );
+    return { alerted: false };
+  }
+
   const now = options.now ?? Date.now();
   const signature = `${entry.source}:${entry.path ?? entry.routePath ?? ""}:${entry.digest ?? entry.message}`;
   if (isDuplicateAlert(signature, now)) {
@@ -196,15 +206,12 @@ export async function sendErrorAlert(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  const webhookSecret = parseWebhookSecret(
-    options.webhookSecret ?? process.env.ERROR_ALERT_WEBHOOK_SECRET
-  );
   if (webhookSecret) {
     headers["X-Webhook-Secret"] = webhookSecret;
   }
 
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(webhookUrl.href, {
       method: "POST",
       headers,
       body: JSON.stringify({
