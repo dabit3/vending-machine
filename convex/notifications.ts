@@ -283,12 +283,13 @@ export function formatClaimEmail(args: {
       ? `Here are your credit codes for ${args.eventName}:`
       : `Here is your credit code for ${args.eventName}:`,
     textBlocks.join("\n\n"),
+    `Get started with Devin: ${getStartedUrl}`,
   ];
   if (resolvedInstructions) {
     textSections.push(`How to redeem:\n${resolvedInstructions}`);
   }
   textSections.push(
-    `Get started with Devin: ${getStartedUrl}\nView all your codes anytime: ${myCodesUrl}\nEvent page: ${eventUrl}`
+    `View all your codes anytime: ${myCodesUrl}\nEvent page: ${eventUrl}`
   );
   if (args.contactEmail) {
     textSections.push(`Questions? Contact ${args.contactEmail}.`);
@@ -349,10 +350,11 @@ export function formatClaimEmail(args: {
           : "Here is the credit code you claimed. Keep this email handy so you can copy it anytime."
       }</p>
       ${htmlBlocks}
+      <div style="margin:20px 0 0;">
+        <a href="${escapeHtml(getStartedUrl)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#09090b;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">Get started with Devin &rarr;</a>
+      </div>
       ${instructionsHtml}
       <div style="margin-top:24px;padding-top:16px;border-top:1px solid #e4e4e7;font-size:13px;color:#52525b;">
-        <a href="${escapeHtml(getStartedUrl)}" style="color:#09090b;font-weight:500;">Get started with Devin</a>
-        &nbsp;&middot;&nbsp;
         <a href="${escapeHtml(myCodesUrl)}" style="color:#09090b;font-weight:500;">View all your codes</a>
         &nbsp;&middot;&nbsp;
         <a href="${escapeHtml(eventUrl)}" style="color:#52525b;">Event page</a>
