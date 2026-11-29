@@ -41,6 +41,18 @@ import {
   requireEventAdmin,
 } from "./admins";
 
+// Top-level static Next.js routes that take precedence over app/[slug]/page.tsx.
+const RESERVED_SLUGS = new Set([
+  "admin",
+  "api",
+  "get-started",
+  "my-codes",
+  "privacy",
+  "sign-in",
+  "sign-up",
+  "terms",
+]);
+
 function slugify(name: string): string {
   return name
     .toLowerCase()
@@ -756,10 +768,11 @@ export const create = mutation({
     if (!base) throw new Error("Event name must contain letters or numbers");
     let slug = base;
     while (
-      await ctx.db
+      RESERVED_SLUGS.has(slug) ||
+      (await ctx.db
         .query("events")
         .withIndex("by_slug", (q) => q.eq("slug", slug))
-        .unique()
+        .unique())
     ) {
       slug = `${base}-${Math.random().toString(36).slice(2, 8)}`;
     }
@@ -860,6 +873,9 @@ export const update = mutation({
     await requireEventAdmin(ctx, args.id);
     const slug = slugify(args.slug);
     if (!slug) throw new Error("Slug must contain letters or numbers");
+    if (RESERVED_SLUGS.has(slug)) {
+      throw new Error(`Slug "${slug}" is reserved`);
+    }
     const existing = await ctx.db
       .query("events")
       .withIndex("by_slug", (q) => q.eq("slug", slug))
