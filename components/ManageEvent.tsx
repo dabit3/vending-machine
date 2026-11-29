@@ -130,7 +130,6 @@ import {
   AllowedDomainsField,
   ClaimAccessPicker,
   EventDatesField,
-  WalkUpReviewToggle,
   ClaimModeToggle,
   IdentityPicker,
   SlugInput,
@@ -3062,9 +3061,6 @@ function EventDetailsForm({
   const [allowedDomainsInput, setAllowedDomainsInput] = useState(
     (event.allowedDomains ?? []).join(", ")
   );
-  const [walkUpSkipsReview, setWalkUpSkipsReview] = useState(
-    event.walkUpSkipsReview ?? false
-  );
   const [identity, setIdentity] = useState<AttendeeIdentity>(
     event.identity ?? "email"
   );
@@ -3102,7 +3098,6 @@ function EventDetailsForm({
     claimInstructions.trim() !== (event.claimInstructions ?? "") ||
     accessMode !== initialAccessMode ||
     domainsDirty ||
-    walkUpSkipsReview !== (event.walkUpSkipsReview ?? false) ||
     identity !== (event.identity ?? "email") ||
     signInMessage.trim() !== (event.signInMessage ?? "") ||
     claimMessageChanged ||
@@ -3175,7 +3170,6 @@ function EventDetailsForm({
         claimInstructions: claimInstructions || undefined,
         dynamic: accessMode === "dynamic" ? true : undefined,
         allowedDomains: accessMode === "domain" ? parsedDomains.domains : [],
-        walkUpSkipsReview: accessMode === "list" ? walkUpSkipsReview : false,
         identity,
         signInMessage,
         ...(claimMessageChanged ? { claimMessage } : {}),
@@ -3357,7 +3351,6 @@ function EventDetailsForm({
               onChange={(next) => {
                 markEdited();
                 setAccessMode(next);
-                if (next !== "list") setWalkUpSkipsReview(false);
               }}
               identity={identity}
             />
@@ -3373,17 +3366,7 @@ function EventDetailsForm({
               />
             ) : accessMode === "dynamic" ? (
               <DynamicEventWarning className="sm:col-span-2" />
-            ) : (
-              <WalkUpReviewToggle
-                id="detail-walkup-review"
-                className="sm:col-span-2"
-                checked={walkUpSkipsReview}
-                onChange={(next) => {
-                  markEdited();
-                  setWalkUpSkipsReview(next);
-                }}
-              />
-            )}
+            ) : null}
           </FieldGroup>
           <div className="flex items-center justify-between gap-4 border-t pt-5">
             <div className="flex items-center gap-3">

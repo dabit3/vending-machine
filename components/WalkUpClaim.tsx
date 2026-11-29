@@ -89,7 +89,7 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
     }
     setSubmitting(true);
     try {
-      const { added, skipped, flagged, blacklisted, cooldownEligibleAt } =
+      const { added, skipped, blacklisted, cooldownEligibleAt } =
         await addEmails({
           eventId: id,
           emails: [trimmed],
@@ -98,12 +98,6 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
       if (blacklisted > 0) {
         toast.error(`${trimmed} is blacklisted`, {
           description: `This ${labels.noun} is on the app-wide blacklist and cannot claim a code.`,
-        });
-        return;
-      }
-      if (flagged > 0) {
-        toast.warning(`${trimmed} needs organizer approval`, {
-          description: `This ${labels.noun} signed up for a previous event. Approve it under Flagged for review on the manage event page.`,
         });
         return;
       }
@@ -176,9 +170,6 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
                 Enter the attendee&apos;s {labels.addressNoun} to make them
                 eligible, then flip to the QR code so they can scan and claim.
                 {byHandle ? " They sign in with X to claim." : ""}
-                {event.walkUpSkipsReview
-                  ? " Attendees from previous events are added without organizer approval."
-                  : ""}
               </CardDescription>
             </CardHeader>
             <CardContent className="py-(--card-spacing)">

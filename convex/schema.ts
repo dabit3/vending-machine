@@ -81,9 +81,9 @@ export default defineSchema({
     // events: any verified email on one of these domains is enrolled on first
     // contact, while emails from other domains are rejected.
     allowedDomains: v.optional(v.array(v.string())),
-    // When set, attendees added on the walk-up page who already appear in
-    // another event become eligible immediately instead of being held in
-    // `flaggedEmails` for organizer approval. Bulk uploads still flag.
+    // Legacy: walk-up additions used to require opting in per event to skip
+    // duplicate review. Walk-up additions now always skip review, so this
+    // flag is no longer read.
     walkUpSkipsReview: v.optional(v.boolean()),
     // How attendees are identified: verified email (default when absent) or
     // the X handle linked to their account. Participant and claim rows for

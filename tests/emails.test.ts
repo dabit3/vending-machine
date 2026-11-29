@@ -351,55 +351,50 @@ test("removeUnclaimed is scoped to the event and open to event admins of that ev
   });
 });
 
-test("walk-up adds skip duplicate review only when the event allows it", async () => {
+test("walk-up adds skip duplicate review and clear pending flags", async () => {
   const { t, admin, event } = await setup();
   const other = await admin.mutation(api.events.create, { name: "Other" });
   await admin.mutation(api.emails.add, {
     eventId: other.id,
-    emails: ["repeat@example.com"],
+    emails: ["repeat@example.com", "already-flagged@example.com", "again@example.com"],
   });
 
-  // Default: a walk-up add of an address seen elsewhere is held for review.
-  const held = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["repeat@example.com"],
-    walkUp: true,
-  });
-  expect(held).toMatchObject({ added: 0, flagged: 1 });
-
-  await admin.mutation(api.events.update, {
-    id: event.id,
-    name: "Meetup",
-    slug: "meetup",
-    walkUpSkipsReview: true,
-  });
+  // Walk-up adds of addresses seen in another event skip review automatically.
   const added = await admin.mutation(api.emails.add, {
     eventId: event.id,
     emails: ["repeat@example.com"],
     walkUp: true,
   });
   expect(added).toMatchObject({ added: 1, flagged: 0 });
+
+  // Bulk uploads (no walkUp) still flag addresses seen in other events.
+  const bulk = await admin.mutation(api.emails.add, {
+    eventId: event.id,
+    emails: ["already-flagged@example.com", "again@example.com"],
+  });
+  expect(bulk).toMatchObject({ added: 0, flagged: 2 });
+
+  // Adding a previously flagged address via walk-up resolves its flag and
+  // makes them eligible immediately.
+  const resolved = await admin.mutation(api.emails.add, {
+    eventId: event.id,
+    emails: ["already-flagged@example.com"],
+    walkUp: true,
+  });
+  expect(resolved).toMatchObject({ added: 1, flagged: 0 });
+
   const flags = await t.run((ctx) =>
     ctx.db
       .query("flaggedEmails")
       .withIndex("by_event", (q) => q.eq("eventId", event.id))
       .collect(),
   );
-  expect(flags).toEqual([]);
+  expect(flags.map((f) => f.email)).toEqual(["again@example.com"]);
   expect(
-    (await admin.query(api.emails.list, { eventId: event.id })).map((e) => e.email),
-  ).toEqual(["repeat@example.com"]);
-
-  // Bulk uploads (no walkUp) still flag even with the setting on.
-  await admin.mutation(api.emails.add, {
-    eventId: other.id,
-    emails: ["again@example.com"],
-  });
-  const bulk = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["again@example.com"],
-  });
-  expect(bulk).toMatchObject({ added: 0, flagged: 1 });
+    (await admin.query(api.emails.list, { eventId: event.id }))
+      .map((e) => e.email)
+      .sort(),
+  ).toEqual(["already-flagged@example.com", "repeat@example.com"]);
 });
 
 test("walk-up adds report an attendee still inside the claim cooldown", async () => {
@@ -484,37 +479,4 @@ test("walk-up adds report an attendee still inside the claim cooldown", async ()
   });
   expect(ok).toMatchObject({ added: 1 });
   expect(ok.cooldownEligibleAt).toBeUndefined();
-});
-
-test("turning an event dynamic drops the walk-up review bypass", async () => {
-  const { t, admin, event } = await setup();
-  await admin.mutation(api.events.update, {
-    id: event.id,
-    name: "Meetup",
-    slug: "meetup",
-    walkUpSkipsReview: true,
-  });
-  expect((await t.run((ctx) => ctx.db.get(event.id)))?.walkUpSkipsReview).toBe(true);
-  await admin.mutation(api.events.update, {
-    id: event.id,
-    name: "Meetup",
-    slug: "meetup",
-    dynamic: true,
-    walkUpSkipsReview: true,
-  });
-  expect((await t.run((ctx) => ctx.db.get(event.id)))?.walkUpSkipsReview).toBeUndefined();
-  await admin.mutation(api.events.update, {
-    id: event.id,
-    name: "Meetup",
-    slug: "meetup",
-    dynamic: false,
-  });
-  expect((await t.run((ctx) => ctx.db.get(event.id)))?.walkUpSkipsReview).toBeUndefined();
-
-  const created = await admin.mutation(api.events.create, {
-    name: "Drop-in",
-    dynamic: true,
-    walkUpSkipsReview: true,
-  });
-  expect((await t.run((ctx) => ctx.db.get(created.id)))?.walkUpSkipsReview).toBeUndefined();
 });
