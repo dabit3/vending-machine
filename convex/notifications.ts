@@ -9,6 +9,20 @@ import { claimInstructionsCopyText } from "../lib/claim-instructions";
 const MAX_ERROR_LENGTH = 300;
 const RESEND_TIMEOUT_MS = 10_000;
 const WEBHOOK_TIMEOUT_MS = 5_000;
+const MAX_CLAIM_EMAIL_RETRIES = 4;
+const CLAIM_EMAIL_BACKOFF_MS = [2_000, 6_000, 15_000, 30_000];
+
+function retryDelayMs(attempt: number, retryAfterHeader: string | null): number {
+  if (retryAfterHeader) {
+    const seconds = Number(retryAfterHeader.trim());
+    if (Number.isFinite(seconds) && seconds > 0) {
+      return Math.min(60_000, Math.max(1_000, Math.round(seconds * 1_000)));
+    }
+  }
+  return CLAIM_EMAIL_BACKOFF_MS[
+    Math.min(attempt, CLAIM_EMAIL_BACKOFF_MS.length - 1)
+  ];
+}
 
 function formatError(raw: string): string {
   return raw
@@ -343,9 +357,11 @@ export const recordClaimEmailFailure = internalMutation({
 });
 
 // Emails the attendee a copy of their newly claimed code(s) via Resend.
-// Skips cleanly when RESEND_API_KEY is not configured. Failures never undo
-// the claim; they are logged to auditLogs and ERROR_ALERT_WEBHOOK_URL without
-// including the credit code itself.
+// Skips cleanly when RESEND_API_KEY is not configured. Retries transient
+// failures (429 rate limits, 5xx, network errors) with backoff so bursts
+// during live events don't drop emails. Final failures never undo the claim;
+// they are logged to auditLogs and ERROR_ALERT_WEBHOOK_URL without including
+// the credit code itself.
 export const sendClaimEmail = internalAction({
   args: {
     eventId: v.id("events"),
@@ -354,6 +370,7 @@ export const sendClaimEmail = internalAction({
     eventSlug: v.string(),
     instructions: v.optional(v.string()),
     contactEmail: v.optional(v.string()),
+    attempt: v.optional(v.number()),
     codes: v.array(
       v.object({
         code: v.string(),
@@ -380,6 +397,7 @@ export const sendClaimEmail = internalAction({
     if (args.codes.length === 0) {
       return { sent: false as const, skipped: true as const };
     }
+    const attempt = args.attempt ?? 0;
     const from = process.env.RESEND_FROM_EMAIL ?? "onboarding@resend.dev";
     const siteUrl = process.env.SITE_URL ?? "http://localhost:3000";
     const { subject, text, html } = formatClaimEmail({
@@ -390,14 +408,21 @@ export const sendClaimEmail = internalAction({
       contactEmail: args.contactEmail,
       siteUrl,
     });
+    const idempotencyKey = `claim-${args.eventId}-${args.email}-${args.codes
+      .map((c) => c.code)
+      .sort()
+      .join(",")}`.slice(0, 256);
 
     let failureReason: string | null = null;
+    let retryable = false;
+    let retryAfterHeader: string | null = null;
     try {
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,
           "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
           from,
@@ -413,19 +438,37 @@ export const sendClaimEmail = internalAction({
         failureReason = formatError(
           body ? `HTTP ${res.status}: ${body}` : `HTTP ${res.status}`
         );
+        retryable = res.status === 429 || res.status >= 500;
+        retryAfterHeader = res.headers.get("retry-after");
       }
     } catch (err) {
       failureReason = formatError(
         err instanceof Error ? err.message : String(err)
       );
+      retryable = true;
     }
 
     if (failureReason) {
+      if (retryable && attempt < MAX_CLAIM_EMAIL_RETRIES) {
+        const delayMs = retryDelayMs(attempt, retryAfterHeader);
+        await ctx.scheduler.runAfter(
+          delayMs,
+          internal.notifications.sendClaimEmail,
+          { ...args, attempt: attempt + 1 }
+        );
+        return {
+          sent: false as const,
+          retrying: true as const,
+          attempt: attempt + 1,
+          error: failureReason,
+        };
+      }
       console.error(
         JSON.stringify({
           event: "claim_email_failed",
           email: args.email,
           eventSlug: args.eventSlug,
+          attempt,
           error: failureReason,
         })
       );

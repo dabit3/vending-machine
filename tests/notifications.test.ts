@@ -236,7 +236,50 @@ describe("sendClaimEmail", () => {
     expect(formatted.html).toContain("MAX-2");
   });
 
-  test("records audit log and fires webhook on Resend error without leaking the code", async () => {
+  test("retries on Resend 429 rate limit and succeeds on retry", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("RESEND_API_KEY", "re_test_123");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response("rate limited", {
+          status: 429,
+          headers: { "retry-after": "2" },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: "em_retry_ok" }), { status: 200 })
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { t, admin, event } = await setupWithRequest();
+    const first = await t.action(internal.notifications.sendClaimEmail, {
+      eventId: event.id,
+      email: "attendee@example.com",
+      eventName: "Summit",
+      eventSlug: event.slug,
+      codes: [{ code: "RETRY-OK" }],
+    });
+
+    expect(first).toEqual({
+      sent: false,
+      retrying: true,
+      attempt: 1,
+      error: "HTTP 429: rate limited",
+    });
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // Both attempts send the same Idempotency-Key header.
+    expect(fetchMock.mock.calls[0][1].headers["Idempotency-Key"]).toBe(
+      fetchMock.mock.calls[1][1].headers["Idempotency-Key"]
+    );
+    const audit = await admin.query(api.auditLog.list, { eventId: event.id });
+    expect(audit).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  test("records audit log and fires webhook on final Resend error without leaking the code", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test_123");
     vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "https://hooks.example.com/alert");
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -252,6 +295,7 @@ describe("sendClaimEmail", () => {
       email: "attendee@example.com",
       eventName: "Summit",
       eventSlug: event.slug,
+      attempt: 4,
       codes: [{ code: "SECRET-DO-NOT-LEAK" }],
     });
 
