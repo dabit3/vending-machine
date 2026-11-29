@@ -271,6 +271,7 @@ describe("runtime error alerts", () => {
     expect(fetchMock.mock.calls[1][1].headers).toEqual({
       "Content-Type": "application/json",
     });
+    expect(fetchMock.mock.calls[1][1].redirect).toBe("follow");
 
     vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "http://hooks.example.com/alert");
     vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "top-secret-token");
