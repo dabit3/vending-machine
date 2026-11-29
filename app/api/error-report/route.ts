@@ -1,6 +1,20 @@
-import { sanitizeText, sendErrorAlert } from "@/lib/error-alerts";
+import { auth } from "@clerk/nextjs/server";
+import {
+  consumeClientWebhookBudget,
+  sanitizeText,
+  sendErrorAlert,
+} from "@/lib/error-alerts";
 
 const MAX_BODY_BYTES = 4_096;
+
+async function getAuthenticatedUserId(): Promise<string | null> {
+  try {
+    const { userId } = await auth();
+    return userId ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function allowedOrigins(req: Request): Set<string> {
   const origins = new Set<string>();
@@ -134,8 +148,11 @@ export async function POST(req: Request): Promise<Response> {
   const pathname = rawPathname.startsWith("/") ? rawPathname : undefined;
   const boundary = record.boundary === "global" ? "global" : "route";
 
-  // Unauthenticated client reports are logged structurally to server logs
-  // without forwarding caller-supplied text to the alert webhook.
+  const userId = await getAuthenticatedUserId();
+
+  // Only Clerk-authenticated sessions can trigger the alert webhook (with
+  // per-user and global rate limits); anonymous client reports are still
+  // logged structurally to server logs.
   await sendErrorAlert(
     {
       source: "client",
@@ -144,7 +161,12 @@ export async function POST(req: Request): Promise<Response> {
       path: pathname,
       boundary,
     },
-    { notifyWebhook: false }
+    userId
+      ? {
+          notifyWebhook: true,
+          beforeWebhook: () => consumeClientWebhookBudget(userId),
+        }
+      : { notifyWebhook: false }
   );
 
   return new Response(null, { status: 204 });

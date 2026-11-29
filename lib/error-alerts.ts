@@ -14,11 +14,64 @@ export interface ErrorAlertPayload {
 const DEDUPE_WINDOW_MS = 60_000;
 const MAX_DEDUPE_ENTRIES = 200;
 const WEBHOOK_TIMEOUT_MS = 5_000;
+const CLIENT_WEBHOOK_WINDOW_MS = 5 * 60_000;
+const CLIENT_WEBHOOK_USER_LIMIT = 3;
+const CLIENT_WEBHOOK_GLOBAL_LIMIT = 10;
+const MAX_TRACKED_USERS = 500;
 
 const recentAlerts = new Map<string, number>();
+const userWebhookTimestamps = new Map<string, number[]>();
+const globalWebhookTimestamps: number[] = [];
 
 export function resetErrorAlertDedupeForTests() {
   recentAlerts.clear();
+  userWebhookTimestamps.clear();
+  globalWebhookTimestamps.length = 0;
+}
+
+export function consumeClientWebhookBudget(
+  userId: string,
+  now = Date.now()
+): boolean {
+  const cutoff = now - CLIENT_WEBHOOK_WINDOW_MS;
+
+  while (
+    globalWebhookTimestamps.length > 0 &&
+    globalWebhookTimestamps[0] <= cutoff
+  ) {
+    globalWebhookTimestamps.shift();
+  }
+  if (globalWebhookTimestamps.length >= CLIENT_WEBHOOK_GLOBAL_LIMIT) {
+    return false;
+  }
+
+  if (userWebhookTimestamps.size >= MAX_TRACKED_USERS) {
+    for (const [key, times] of userWebhookTimestamps) {
+      const fresh = times.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) {
+        userWebhookTimestamps.delete(key);
+      } else {
+        userWebhookTimestamps.set(key, fresh);
+      }
+    }
+    if (userWebhookTimestamps.size >= MAX_TRACKED_USERS) {
+      const oldest = userWebhookTimestamps.keys().next().value;
+      if (oldest !== undefined) userWebhookTimestamps.delete(oldest);
+    }
+  }
+
+  const userTimes = (userWebhookTimestamps.get(userId) ?? []).filter(
+    (ts) => ts > cutoff
+  );
+  if (userTimes.length >= CLIENT_WEBHOOK_USER_LIMIT) {
+    userWebhookTimestamps.set(userId, userTimes);
+    return false;
+  }
+
+  userTimes.push(now);
+  userWebhookTimestamps.set(userId, userTimes);
+  globalWebhookTimestamps.push(now);
+  return true;
 }
 
 export function sanitizeText(value: unknown, maxLength: number): string {
@@ -29,31 +82,38 @@ export function sanitizeText(value: unknown, maxLength: number): string {
     .slice(0, maxLength);
 }
 
-function parseWebhookUrl(raw?: string): string | null {
+function parseWebhookUrl(raw?: string): URL | null {
   if (!raw) return null;
   try {
     const url = new URL(raw.trim());
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-    return url.href;
+    return url;
   } catch {
     return null;
   }
 }
 
-function shouldSendWebhook(signature: string, now: number): boolean {
+function parseWebhookSecret(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n]/.test(trimmed)) return null;
+  return trimmed;
+}
+
+function isDuplicateAlert(signature: string, now: number): boolean {
   for (const [key, expiresAt] of recentAlerts) {
     if (expiresAt <= now) recentAlerts.delete(key);
   }
   const existing = recentAlerts.get(signature);
-  if (existing !== undefined && existing > now) {
-    return false;
-  }
+  return existing !== undefined && existing > now;
+}
+
+function recordAlertSent(signature: string, now: number): void {
   if (recentAlerts.size >= MAX_DEDUPE_ENTRIES) {
     const oldest = recentAlerts.keys().next().value;
     if (oldest !== undefined) recentAlerts.delete(oldest);
   }
   recentAlerts.set(signature, now + DEDUPE_WINDOW_MS);
-  return true;
 }
 
 function formatAlertText(entry: ErrorAlertPayload): string {
@@ -75,7 +135,13 @@ function formatAlertText(entry: ErrorAlertPayload): string {
 
 export async function sendErrorAlert(
   payload: ErrorAlertPayload,
-  options: { webhookUrl?: string; now?: number; notifyWebhook?: boolean } = {}
+  options: {
+    webhookUrl?: string;
+    webhookSecret?: string;
+    now?: number;
+    notifyWebhook?: boolean;
+    beforeWebhook?: () => boolean;
+  } = {}
 ): Promise<{ alerted: boolean }> {
   const message = sanitizeText(payload.message, 500) || "Unknown error";
   const digest = sanitizeText(payload.digest, 128) || undefined;
@@ -117,16 +183,38 @@ export async function sendErrorAlert(
     return { alerted: false };
   }
 
-  const now = options.now ?? Date.now();
-  const signature = `${entry.source}:${entry.path ?? entry.routePath ?? ""}:${entry.digest ?? entry.message}`;
-  if (!shouldSendWebhook(signature, now)) {
+  const webhookSecret = parseWebhookSecret(
+    options.webhookSecret ?? process.env.ERROR_ALERT_WEBHOOK_SECRET
+  );
+  if (webhookSecret && webhookUrl.protocol !== "https:") {
+    console.error(
+      "Refusing to send error alert webhook secret over non-HTTPS URL"
+    );
     return { alerted: false };
   }
 
+  const now = options.now ?? Date.now();
+  const signature = `${entry.source}:${entry.path ?? entry.routePath ?? ""}:${entry.digest ?? entry.message}`;
+  if (isDuplicateAlert(signature, now)) {
+    return { alerted: false };
+  }
+  if (options.beforeWebhook && !options.beforeWebhook()) {
+    return { alerted: false };
+  }
+  recordAlertSent(signature, now);
+
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (webhookSecret) {
+    headers["X-Webhook-Secret"] = webhookSecret;
+  }
+
   try {
-    const res = await fetch(webhookUrl, {
+    const res = await fetch(webhookUrl.href, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
+      redirect: webhookSecret ? "manual" : "follow",
       body: JSON.stringify({
         text: formatAlertText(entry),
         app: getAppName(),

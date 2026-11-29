@@ -1,5 +1,16 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
+
+const { mockAuth } = vi.hoisted(() => ({
+  mockAuth: vi
+    .fn<() => Promise<{ userId: string | null }>>()
+    .mockResolvedValue({ userId: null }),
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: mockAuth,
+}));
+
 import AppError from "../app/error";
 import GlobalError from "../app/global-error";
 import { POST as reportErrorPost } from "../app/api/error-report/route";
@@ -11,6 +22,8 @@ import {
 
 afterEach(() => {
   resetErrorAlertDedupeForTests();
+  mockAuth.mockReset();
+  mockAuth.mockResolvedValue({ userId: null });
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -231,5 +244,110 @@ describe("runtime error alerts", () => {
       })
     );
     expect(networkHost.status).toBe(204);
+  });
+
+  test("sendErrorAlert includes X-Webhook-Secret only when configured", async () => {
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "https://hooks.example.com/alert");
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "top-secret-token");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await sendErrorAlert(
+      { source: "server", message: "With secret", path: "/admin" },
+      { now: 1_000 }
+    );
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({
+      "Content-Type": "application/json",
+      "X-Webhook-Secret": "top-secret-token",
+    });
+    expect(fetchMock.mock.calls[0][1].redirect).toBe("manual");
+
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "");
+    await sendErrorAlert(
+      { source: "server", message: "Without secret", path: "/admin" },
+      { now: 2_000 }
+    );
+    expect(fetchMock.mock.calls[1][1].headers).toEqual({
+      "Content-Type": "application/json",
+    });
+    expect(fetchMock.mock.calls[1][1].redirect).toBe("follow");
+
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "http://hooks.example.com/alert");
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "top-secret-token");
+    const insecureResult = await sendErrorAlert(
+      { source: "server", message: "Plaintext HTTP secret", path: "/admin" },
+      { now: 3_000 }
+    );
+    expect(insecureResult).toEqual({ alerted: false });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("/api/error-report forwards authenticated crashes with X-Webhook-Secret and enforces dedupe + per-user and global rate limits", async () => {
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_URL", "https://hooks.example.com/alert");
+    vi.stubEnv("ERROR_ALERT_WEBHOOK_SECRET", "webhook-secret-123");
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi.fn().mockResolvedValue(new Response("ok", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const makeReq = (message: string, pathname = "/admin") =>
+      new Request("https://trydevin.ai/api/error-report", {
+        method: "POST",
+        headers: {
+          Origin: "https://trydevin.ai",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message,
+          pathname,
+          boundary: "route",
+        }),
+      });
+
+    // Authenticated user crash reaches the webhook with X-Webhook-Secret.
+    mockAuth.mockResolvedValue({ userId: "user_admin_1" });
+    const first = await reportErrorPost(makeReq("Minified React error #301"));
+    expect(first.status).toBe(204);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({
+      "Content-Type": "application/json",
+      "X-Webhook-Secret": "webhook-secret-123",
+    });
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1].body));
+    expect(firstBody).toMatchObject({
+      source: "client",
+      message: "Minified React error #301",
+      path: "/admin",
+      boundary: "route",
+    });
+
+    // Identical repeat is deduplicated without consuming per-user budget.
+    const repeat = await reportErrorPost(makeReq("Minified React error #301"));
+    expect(repeat.status).toBe(204);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // 2nd and 3rd distinct crashes for the same user go through; 4th is rate-limited.
+    await reportErrorPost(makeReq("Crash 2"));
+    await reportErrorPost(makeReq("Crash 3"));
+    await reportErrorPost(makeReq("Crash 4"));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // Other authenticated users can still alert up to the global cap (10 total).
+    for (let u = 2; u <= 5; u++) {
+      mockAuth.mockResolvedValue({ userId: `user_${u}` });
+      await reportErrorPost(makeReq(`User ${u} crash A`));
+      await reportErrorPost(makeReq(`User ${u} crash B`));
+      await reportErrorPost(makeReq(`User ${u} crash C`));
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    // Every valid report was still logged structurally.
+    expect(errorSpy).toHaveBeenCalledTimes(17);
+
+    // Auth lookup failure degrades safely to unauthenticated (log-only, no webhook).
+    resetErrorAlertDedupeForTests();
+    mockAuth.mockRejectedValue(new Error("Clerk middleware unavailable"));
+    const authErrRes = await reportErrorPost(makeReq("After auth error"));
+    expect(authErrRes.status).toBe(204);
+    expect(fetchMock).toHaveBeenCalledTimes(10);
   });
 });
