@@ -17,7 +17,7 @@ export default function HeaderAuth({
   showSignIn?: boolean;
 }) {
   const { authReady, signedIn, canQuery } = useViewerAuth();
-  // Return to the page the modal was opened from (e.g. a dynamic event's
+  // Return to the page sign-in was started from (e.g. a dynamic event's
   // claim URL) instead of the home page.
   const pathname = usePathname();
   const access = useQuery(api.admins.accessLevel, canQuery ? {} : "skip");
@@ -32,7 +32,7 @@ export default function HeaderAuth({
     if (!showSignIn) return null;
     return (
       <SignInButton
-        mode="modal"
+        mode="redirect"
         forceRedirectUrl={pathname}
         signUpForceRedirectUrl={pathname}
         withSignUp

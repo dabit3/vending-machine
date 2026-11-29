@@ -150,7 +150,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
   const [chooseReadOpen, setChooseReadOpen] = useState(false);
   const [confirmingRead, setConfirmingRead] = useState(false);
   const [previewRead, setPreviewRead] = useState(false);
-  // Where Clerk sends the viewer after the sign-in / sign-up modal; keeps the
+  // Where Clerk sends the viewer after sign-in / sign-up; keeps the
   // admin preview flag so an admin does not land in the live claim flow.
   const returnUrl = preview ? `/${slug}?preview=1` : `/${slug}`;
   const qrTriggerRef = useRef<HTMLButtonElement>(null);
@@ -532,7 +532,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                       message={event.signInMessage}
                     />
                     <SignInButton
-                      mode="modal"
+                      mode="redirect"
                       forceRedirectUrl={returnUrl}
                       signUpForceRedirectUrl={returnUrl}
                       withSignUp
@@ -549,7 +549,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                     <p className="text-center text-sm text-muted-foreground">
                       New here?{" "}
                       <SignUpButton
-                        mode="modal"
+                        mode="redirect"
                         forceRedirectUrl={returnUrl}
                         signInForceRedirectUrl={returnUrl}
                       >

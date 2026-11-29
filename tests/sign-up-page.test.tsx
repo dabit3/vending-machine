@@ -8,7 +8,11 @@ vi.mock("@clerk/nextjs", () => ({
     <div data-testid="clerk-sign-up" data-props={JSON.stringify(props)} />
   ),
 }));
-vi.mock("../components/SiteHeader", () => ({ default: () => <header /> }));
+vi.mock("../components/SiteHeader", () => ({
+  default: ({ showSignIn }: { showSignIn?: boolean }) => (
+    <header data-show-sign-in={String(showSignIn ?? true)} />
+  ),
+}));
 vi.mock("../components/SiteFooter", () => ({ default: () => <footer /> }));
 
 // Clerk needs a real sign-up route: without one its OAuth callbacks and
@@ -21,6 +25,7 @@ test("/sign-up renders Clerk's SignUp component", async () => {
   expect(html).toContain('data-testid="clerk-sign-up"');
   expect(html).toContain("Create your account");
   expect(html).toContain("data-props=\"{}\"");
+  expect(html).toContain('data-show-sign-in="false"');
 });
 
 test("/sign-up forwards a same-site redirect_url as the forced redirect", async () => {
@@ -35,6 +40,22 @@ test("/sign-up forwards a same-site redirect_url as the forced redirect", async 
     JSON.stringify({
       forceRedirectUrl: "/admin/events/abc/walkup",
       signInForceRedirectUrl: "/admin/events/abc/walkup",
+    }).replace(/"/g, "&quot;"),
+  );
+});
+
+test("/sign-up honors sign_up_force_redirect_url from SignUpButton redirect mode", async () => {
+  const html = renderToStaticMarkup(
+    await SignUpPage({
+      searchParams: Promise.resolve({
+        sign_up_force_redirect_url: "https://trydevin.ai/my-codes",
+      }),
+    }),
+  );
+  expect(html).toContain(
+    JSON.stringify({
+      forceRedirectUrl: "/my-codes",
+      signInForceRedirectUrl: "/my-codes",
     }).replace(/"/g, "&quot;"),
   );
 });
