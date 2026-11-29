@@ -20,12 +20,7 @@ import { useMutation, useQueries, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { looksLikeAttendeeQuery } from "@/lib/attendee-identity";
-import {
-  eventNeedsAttention,
-  getStockStatus,
-  summarizeDashboardAlerts,
-  type EventHealthStats,
-} from "@/lib/event-health";
+import { getStockStatus, type EventHealthStats } from "@/lib/event-health";
 import { markdownToPlainText } from "@/lib/markdown-plain";
 import FavoriteButton from "@/components/FavoriteButton";
 import AttendeeMatchBadges, {
@@ -261,7 +256,6 @@ export default function AdminDashboard() {
   const [olderPage, setOlderPage] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [attentionOnly, setAttentionOnly] = useState(false);
   const [syncingRedemptions, setSyncingRedemptions] = useState(false);
   const syncAllStripeRedemptions = useMutation(
     api.codes.syncAllStripeRedemptions,
@@ -336,9 +330,8 @@ export default function AdminDashboard() {
   const olderStart = olderPageIndex * OLDER_PAGE_SIZE;
   const olderVisible = older.slice(olderStart, olderStart + OLDER_PAGE_SIZE);
 
-  // Query stock, queue, and Stripe redemption counts for visible events
-  // (plus all active events so low-stock alerts stay complete even while
-  // filtering). Collapsed older and archived events are skipped until shown.
+  // Query stock, queue, and Stripe redemption counts for visible events.
+  // Collapsed older and archived events are skipped until shown.
   const allUnarchived = events?.filter((e) => !e.archived) ?? [];
   const allActiveIds = new Set(
     allUnarchived
@@ -382,44 +375,6 @@ export default function AdminDashboard() {
   const baseStatsKey = JSON.stringify(baseStatsEventIds);
   const extraStatsKey = JSON.stringify(extraStatsEventIds);
   const statsMap = useDashboardStats(baseStatsKey, extraStatsKey);
-
-  const alerts = summarizeDashboardAlerts(
-    allUnarchived.map((e) => ({
-      _id: e._id,
-      isActive: allActiveIds.has(e._id),
-      stats: statsMap?.[e._id],
-    })),
-  );
-  const hasAlerts = alerts.attentionEventIds.size > 0;
-  const effectiveAttentionOnly = attentionOnly;
-
-  const filterByAttention = (list: ManagedEventItem[], activeList: boolean) =>
-    effectiveAttentionOnly
-      ? list.filter((e) => eventNeedsAttention(statsMap?.[e._id], activeList))
-      : list;
-
-  const visibleCurrent = filterByAttention(current, true);
-  const visiblePast = filterByAttention(past, false);
-  const visibleOlder = filterByAttention(older, false);
-  const visibleOlderSlice = effectiveAttentionOnly
-    ? filterByAttention(olderVisible, false)
-    : olderVisible;
-  const showOlderSection =
-    visibleOlder.length > 0 ||
-    (effectiveAttentionOnly && showOlder && older.length > OLDER_PAGE_SIZE);
-  const visibleSearchResults = search
-    ? effectiveAttentionOnly
-      ? search.results.filter((r) =>
-          eventNeedsAttention(statsMap?.[r._id], allActiveIds.has(r._id)),
-        )
-      : search.results
-    : [];
-  const visibleStarred = effectiveAttentionOnly
-    ? starred.filter((e) =>
-        eventNeedsAttention(statsMap?.[e._id], allActiveIds.has(e._id)),
-      )
-    : starred;
-  const visibleArchived = effectiveAttentionOnly ? [] : archived;
 
   const stripeSyncableIds = statsEventIds.filter(
     (id) => (statsMap?.[id]?.stripeClaimedCodes ?? 0) > 0,
@@ -480,61 +435,6 @@ export default function AdminDashboard() {
           </Link>
         ) : null}
       </div>
-
-      {hasAlerts || effectiveAttentionOnly ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="mb-8 flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
-            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-              <AlertTriangle
-                className="size-4 text-amber-600 dark:text-amber-400"
-                aria-hidden
-              />
-              Needs attention
-            </span>
-            {!hasAlerts ? (
-              <span className="text-xs text-muted-foreground">
-                No events on this view need attention.
-              </span>
-            ) : null}
-            {alerts.outOfStockCount > 0 ? (
-              <span className="font-mono text-xs text-destructive tabular-nums">
-                {alerts.outOfStockCount} out of stock
-              </span>
-            ) : null}
-            {alerts.lowStockCount > 0 ? (
-              <span className="font-mono text-xs text-amber-700 tabular-nums dark:text-amber-400">
-                {alerts.lowStockCount} low stock
-              </span>
-            ) : null}
-            {alerts.pendingRequestsTotal > 0 ? (
-              <span className="font-mono text-xs text-foreground tabular-nums">
-                {alerts.pendingRequestsTotal} pending request
-                {alerts.pendingRequestsTotal === 1 ? "" : "s"}
-              </span>
-            ) : null}
-            {alerts.flaggedTotal > 0 ? (
-              <span className="font-mono text-xs text-amber-700 tabular-nums dark:text-amber-400">
-                {alerts.flaggedTotal} flagged
-              </span>
-            ) : null}
-          </div>
-          <Button
-            type="button"
-            variant={effectiveAttentionOnly ? "default" : "outline"}
-            size="sm"
-            onClick={() => setAttentionOnly((prev) => !prev)}
-            className="self-start sm:self-auto"
-          >
-            {effectiveAttentionOnly
-              ? "Show all events"
-              : `Filter (${alerts.attentionEventIds.size})`}
-          </Button>
-        </div>
-      ) : null}
 
       {events && events.length > 0 ? (
         <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -635,13 +535,9 @@ export default function AdminDashboard() {
               No events have this attendee on their list, claims, flagged
               entries or access requests.
             </p>
-          ) : visibleSearchResults.length === 0 ? (
-            <p className="mt-4 text-sm text-muted-foreground">
-              None of this attendee&apos;s events need attention.
-            </p>
           ) : (
             <ul className="mt-4 border-t border-border">
-              {visibleSearchResults.map((result) => (
+              {search.results.map((result) => (
                 <AdminEventRow
                   key={result._id}
                   event={{ ...result, favorite: starredIds.has(result._id) }}
@@ -692,7 +588,7 @@ export default function AdminDashboard() {
         )
       ) : (
         <>
-          {visibleStarred.length > 0 ? (
+          {starred.length > 0 ? (
             <section aria-labelledby="starred-events" className="mb-10">
               <div className="flex items-baseline justify-between">
                 <h2
@@ -702,11 +598,11 @@ export default function AdminDashboard() {
                   Starred
                 </h2>
                 <span className="font-mono text-xs text-muted-dim tabular-nums">
-                  {String(visibleStarred.length).padStart(2, "0")}
+                  {String(starred.length).padStart(2, "0")}
                 </span>
               </div>
               <ul className="mt-4 border-t border-border">
-                {visibleStarred.map((event) => (
+                {starred.map((event) => (
                   <AdminEventRow
                     key={event._id}
                     event={event}
@@ -717,23 +613,23 @@ export default function AdminDashboard() {
               </ul>
             </section>
           ) : null}
-          {!nameFilter && !effectiveAttentionOnly || visibleCurrent.length > 0 ? (
+          {!nameFilter || current.length > 0 ? (
             <>
               <div className="flex items-baseline justify-between">
                 <h2 className="text-sm font-medium text-muted-foreground">
                   Active events
                 </h2>
                 <span className="font-mono text-xs text-muted-dim tabular-nums">
-                  {String(visibleCurrent.length).padStart(2, "0")}
+                  {String(current.length).padStart(2, "0")}
                 </span>
               </div>
-              {visibleCurrent.length === 0 ? (
+              {current.length === 0 ? (
                 <p className="mt-4 text-sm text-muted-foreground">
                   No active events right now.
                 </p>
               ) : (
                 <ul className="mt-4 border-t border-border">
-                  {visibleCurrent.map((event) => (
+                  {current.map((event) => (
                     <AdminEventRow
                       key={event._id}
                       event={event}
@@ -745,18 +641,18 @@ export default function AdminDashboard() {
               )}
             </>
           ) : null}
-          {visiblePast.length > 0 ? (
+          {past.length > 0 ? (
             <>
               <div className="mt-12 flex items-baseline justify-between">
                 <h2 className="text-sm font-medium text-muted-foreground">
                   Past events
                 </h2>
                 <span className="font-mono text-xs text-muted-dim tabular-nums">
-                  {String(visiblePast.length).padStart(2, "0")}
+                  {String(past.length).padStart(2, "0")}
                 </span>
               </div>
               <ul className="mt-4 border-t border-border">
-                {visiblePast.map((event) => (
+                {past.map((event) => (
                   <AdminEventRow
                     key={event._id}
                     event={event}
@@ -767,37 +663,27 @@ export default function AdminDashboard() {
               </ul>
             </>
           ) : null}
-          {showOlderSection ? (
-            showOlder || nameFilter || effectiveAttentionOnly ? (
+          {older.length > 0 ? (
+            showOlder || nameFilter ? (
               <>
                 <div className="mt-12 flex items-baseline justify-between">
                   <h2 className="text-sm font-medium text-muted-foreground">
                     Older events
                   </h2>
                   <span className="font-mono text-xs text-muted-dim tabular-nums">
-                    {String(
-                      effectiveAttentionOnly
-                        ? visibleOlderSlice.length
-                        : visibleOlder.length,
-                    ).padStart(2, "0")}
+                    {String(older.length).padStart(2, "0")}
                   </span>
                 </div>
-                {visibleOlderSlice.length === 0 ? (
-                  <p className="mt-4 text-sm text-muted-foreground">
-                    No older events on this page need attention.
-                  </p>
-                ) : (
-                  <ul className="mt-4 border-t border-border">
-                    {visibleOlderSlice.map((event) => (
-                      <AdminEventRow
-                        key={event._id}
-                        event={event}
-                        past
-                        stats={statsMap?.[event._id]}
-                      />
-                    ))}
-                  </ul>
-                )}
+                <ul className="mt-4 border-t border-border">
+                  {olderVisible.map((event) => (
+                    <AdminEventRow
+                      key={event._id}
+                      event={event}
+                      past
+                      stats={statsMap?.[event._id]}
+                    />
+                  ))}
+                </ul>
                 {older.length > OLDER_PAGE_SIZE ? (
                   <nav
                     aria-label="Older events pages"
@@ -842,18 +728,18 @@ export default function AdminDashboard() {
               </div>
             )
           ) : null}
-          {visibleArchived.length > 0 ? (
+          {archived.length > 0 ? (
             <>
               <div className="mt-12 flex items-baseline justify-between">
                 <h2 className="text-sm font-medium text-muted-foreground">
                   Archived events
                 </h2>
                 <span className="font-mono text-xs text-muted-dim tabular-nums">
-                  {String(visibleArchived.length).padStart(2, "0")}
+                  {String(archived.length).padStart(2, "0")}
                 </span>
               </div>
               <ul className="mt-4 border-t border-border">
-                {visibleArchived.map((event) => (
+                {archived.map((event) => (
                   <AdminEventRow key={event._id} event={event} past />
                 ))}
               </ul>
