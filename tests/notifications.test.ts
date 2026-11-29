@@ -219,9 +219,21 @@ describe("sendClaimEmail", () => {
     expect(body.text).toContain("https://trydevin.ai/my-codes");
     expect(body.text).toContain(`https://trydevin.ai/${event.slug}`);
     expect(body.text).toContain("support@cognition.ai");
+    expect(body.text.indexOf("DEVIN-9999")).toBeLessThan(
+      body.text.indexOf("https://trydevin.ai/get-started")
+    );
+    expect(body.text.indexOf("https://trydevin.ai/get-started")).toBeLessThan(
+      body.text.indexOf("How to redeem:")
+    );
     expect(body.html).toContain("Summit &lt;2030&gt;");
     expect(body.html).toContain('href="https://trydevin.ai/get-started"');
     expect(body.html).toContain("DEVIN-9999");
+    expect(body.html.indexOf("DEVIN-9999")).toBeLessThan(
+      body.html.indexOf('href="https://trydevin.ai/get-started"')
+    );
+    expect(
+      body.html.indexOf('href="https://trydevin.ai/get-started"')
+    ).toBeLessThan(body.html.indexOf("How to redeem"));
     expect(body.html).not.toContain("<2030>");
   });
 
