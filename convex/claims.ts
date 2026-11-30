@@ -842,13 +842,7 @@ export const claim = mutation({
 export const PICKUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 
 function generatePickupToken(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  let binary = "";
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return crypto.randomUUID().replace(/-/g, "");
 }
 
 async function createPickupToken(
