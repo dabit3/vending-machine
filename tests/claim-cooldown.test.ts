@@ -1,6 +1,7 @@
 import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
+import { COOLDOWN_PAGE_SIZE } from "../convex/emails";
 import type { Id } from "../convex/_generated/dataModel";
 import schema from "../convex/schema";
 import {
@@ -237,4 +238,108 @@ test("organizers can let a waiting attendee claim from one event anyway", async 
   await expect(
     user.mutation(api.emails.setCooldownWaived, { id: waiting.id, waived: false })
   ).rejects.toThrow();
+});
+
+test("listCooldowns caps page size at COOLDOWN_PAGE_SIZE and tolerates duplicate admin rows", async () => {
+  const t = convexTest(schema, import.meta.glob("../convex/**/*.ts"));
+  const adminIdentity = {
+    subject: "adm",
+    email: "admin@example.com",
+    emailVerified: true,
+  };
+  const orgIdentity = {
+    subject: "org",
+    email: "org@example.com",
+    emailVerified: true,
+  };
+  const { eventA, eventB, eventC } = await t.run(async (ctx) => {
+    // Duplicate admin and eventAdmin rows should not crash read paths.
+    await ctx.db.insert("admins", { email: adminIdentity.email });
+    await ctx.db.insert("admins", { email: adminIdentity.email });
+    const eventA = await ctx.db.insert("events", { name: "A", slug: "a" });
+    const eventB = await ctx.db.insert("events", { name: "B", slug: "b" });
+    const eventC = await ctx.db.insert("events", { name: "C", slug: "c" });
+    await ctx.db.insert("eventAdmins", { eventId: eventC, email: orgIdentity.email });
+    await ctx.db.insert("eventAdmins", { eventId: eventC, email: orgIdentity.email });
+
+    const now = Date.now();
+    // Insert more than COOLDOWN_PAGE_SIZE participants so a single request
+    // with numItems: 500 is clamped and paginates across pages.
+    for (let i = 0; i < COOLDOWN_PAGE_SIZE + 5; i++) {
+      await ctx.db.insert("emails", {
+        eventId: eventC,
+        email: `u${i}@example.com`,
+      });
+    }
+    const targetEmail = `u${COOLDOWN_PAGE_SIZE + 2}@example.com`;
+    await ctx.db.insert("codes", {
+      eventId: eventA,
+      code: "A1",
+      claimedBy: targetEmail,
+      claimedAt: now - DAY,
+    });
+    await ctx.db.insert("codes", {
+      eventId: eventB,
+      code: "B1",
+      claimedBy: targetEmail,
+      claimedAt: now - DAY,
+    });
+    return { eventA, eventB, eventC };
+  });
+
+  const admin = t.withIdentity(adminIdentity);
+  const org = t.withIdentity(orgIdentity);
+
+  // Both events:getBySlug and emails:listCooldowns succeed despite duplicate admin rows.
+  const slugResult = await org.query(api.events.getBySlug, { slug: "c" });
+  expect(slugResult).toMatchObject({ _id: eventC, viewerIsAdmin: true });
+
+  const firstPage = await admin.query(api.emails.listCooldowns, {
+    eventId: eventC,
+    paginationOpts: { numItems: 500, cursor: null },
+  });
+  expect(firstPage.isDone).toBe(false);
+  expect(firstPage.page).toEqual([]);
+
+  const secondPage = await org.query(api.emails.listCooldowns, {
+    eventId: eventC,
+    paginationOpts: { numItems: 500, cursor: firstPage.continueCursor },
+  });
+  expect(secondPage.isDone).toBe(true);
+  expect(secondPage.page).toMatchObject([
+    { email: `u${COOLDOWN_PAGE_SIZE + 2}@example.com`, recent: 2, waived: false },
+  ]);
+
+  // Removing a duplicate-granted event organizer or system admin revokes all
+  // duplicate rows at once, while still refusing to remove the last distinct admin.
+  const [orgRow] = await t.run((ctx) =>
+    ctx.db
+      .query("eventAdmins")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", eventC).eq("email", orgIdentity.email)
+      )
+      .collect()
+  );
+  await admin.mutation(api.eventAdmins.remove, { id: orgRow._id });
+  expect(await org.query(api.events.getBySlug, { slug: "c" })).toMatchObject({
+    _id: eventC,
+    viewerIsAdmin: false,
+  });
+
+  const [onlyAdminRow] = await t.run((ctx) =>
+    ctx.db
+      .query("admins")
+      .withIndex("by_email", (q) => q.eq("email", adminIdentity.email))
+      .collect()
+  );
+  await expect(
+    admin.mutation(api.admins.remove, { id: onlyAdminRow._id })
+  ).rejects.toThrow(/Cannot remove the last admin/);
+
+  await admin.mutation(api.admins.add, { email: "second@example.com" });
+  await admin.mutation(api.admins.remove, { id: onlyAdminRow._id });
+  expect(await admin.query(api.admins.isAdmin)).toBe(false);
+
+  expect(eventA).toBeTruthy();
+  expect(eventB).toBeTruthy();
 });

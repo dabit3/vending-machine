@@ -74,7 +74,7 @@ import { cooldownNotice } from "@/lib/claim-cooldown";
 import { daysSinceEventEnded } from "@/lib/event-date";
 import { getStockStatus } from "@/lib/event-health";
 
-const COOLDOWN_PAGE_SIZE = 500;
+const COOLDOWN_PAGE_SIZE = 100;
 const LIST_PAGE_SIZE = 50;
 const FILTERED_EMAIL_SCAN_SIZE = 500;
 const EXPORT_PAGE_SIZE = 100;

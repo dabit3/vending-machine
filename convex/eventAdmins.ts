@@ -32,7 +32,7 @@ export const add = mutation({
       .withIndex("by_event_email", (q) =>
         q.eq("eventId", args.eventId).eq("email", email)
       )
-      .unique();
+      .first();
     if (existing) throw new Error(`${email} is already an admin of this event`);
     await ctx.db.insert("eventAdmins", { eventId: args.eventId, email });
   },
@@ -63,7 +63,7 @@ export const addMany = mutation({
         .withIndex("by_event_email", (q) =>
           q.eq("eventId", args.eventId).eq("email", email)
         )
-        .unique();
+        .first();
       if (existing) {
         skipped++;
         continue;
@@ -81,6 +81,12 @@ export const remove = mutation({
     const eventAdmin = await ctx.db.get(args.id);
     if (!eventAdmin) return;
     await requireEventAdmin(ctx, eventAdmin.eventId);
-    await ctx.db.delete(args.id);
+    const matching = await ctx.db
+      .query("eventAdmins")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", eventAdmin.eventId).eq("email", eventAdmin.email)
+      )
+      .collect();
+    await Promise.all(matching.map((row) => ctx.db.delete(row._id)));
   },
 });

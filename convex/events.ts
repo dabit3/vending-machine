@@ -187,33 +187,41 @@ export const getBySlug = query({
     const availableTypes = new Set<string>();
     // Terms of the code each block would dispense next, for the type picker.
     const codeTypeTerms: Record<string, CodeTerms> = {};
-    for (const typeKey of candidateTypes) {
-      const hit = await probeBlockCode(
-        ctx,
-        event._id,
-        typeKey === "" ? undefined : typeKey
-      );
+    const [blockProbes, reserved, viewerIsAdmin] = await Promise.all([
+      Promise.all(
+        candidateTypes.map(async (typeKey) => {
+          const hit = await probeBlockCode(
+            ctx,
+            event._id,
+            typeKey === "" ? undefined : typeKey
+          );
+          const terms = hit ? await codeTerms(ctx, hit) : undefined;
+          return { typeKey, hit, terms };
+        })
+      ),
+      viewerKey && event.archivedAt === undefined
+        ? ctx.db
+            .query("codes")
+            .withIndex("by_event_reservedFor", (q) =>
+              q.eq("eventId", event._id).eq("reservedFor", viewerKey)
+            )
+            .filter(notExpired)
+            .filter((q) => q.eq(q.field("claimedBy"), undefined))
+            .first()
+        : Promise.resolve(null),
+      isEventAdmin(ctx, event._id),
+    ]);
+    for (const { typeKey, hit, terms } of blockProbes) {
       if (hit) availableTypes.add(typeKey);
-      const terms = hit ? await codeTerms(ctx, hit) : undefined;
       if (terms) codeTypeTerms[blockKey(typeKey)] = terms;
     }
-    if (viewerKey && event.archivedAt === undefined) {
-      const reserved = await ctx.db
-        .query("codes")
-        .withIndex("by_event_reservedFor", (q) =>
-          q.eq("eventId", event._id).eq("reservedFor", viewerKey)
-        )
-        .filter(notExpired)
-        .filter((q) => q.eq(q.field("claimedBy"), undefined))
-        .first();
-      if (reserved && !isArchivedType(event, reserved.codeType)) {
-        const typeKey = reserved.codeType ?? "";
-        availableTypes.add(typeKey);
-        // claims.claim dispenses the viewer's reservation first.
-        const terms = await codeTerms(ctx, reserved);
-        if (terms) codeTypeTerms[blockKey(typeKey)] = terms;
-        else delete codeTypeTerms[blockKey(typeKey)];
-      }
+    if (reserved && !isArchivedType(event, reserved.codeType)) {
+      const typeKey = reserved.codeType ?? "";
+      availableTypes.add(typeKey);
+      // claims.claim dispenses the viewer's reservation first.
+      const terms = await codeTerms(ctx, reserved);
+      if (terms) codeTypeTerms[blockKey(typeKey)] = terms;
+      else delete codeTypeTerms[blockKey(typeKey)];
     }
     return {
       _id: event._id,
@@ -236,7 +244,7 @@ export const getBySlug = query({
       claimMessage: event.claimMessage,
       contactEmail: event.contactEmail,
       // Lets the claim page show a manage link to this event's admins.
-      viewerIsAdmin: await isEventAdmin(ctx, event._id),
+      viewerIsAdmin,
       soldOut: availableTypes.size === 0,
       // Preserve the event's stored (creation) order of code types.
       codeTypes: [
