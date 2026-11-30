@@ -47,6 +47,7 @@ const RESERVED_SLUGS = new Set([
   "api",
   "get-started",
   "my-codes",
+  "pickup",
   "privacy",
   "sign-in",
   "sign-up",
@@ -325,11 +326,32 @@ export const getBySlugForAdmin = query({
     if (!isAdmin && !(await isEventAdmin(ctx, event._id))) {
       throw new Error("Not an admin for this event");
     }
+    const candidateTypes =
+      event.archivedAt !== undefined
+        ? []
+        : (event.codeTypes ?? [""]).filter((t) => !isArchivedType(event, t));
+    const blockProbes = await Promise.all(
+      candidateTypes.map(async (typeKey) => ({
+        typeKey,
+        hit: await probeBlockCode(
+          ctx,
+          event._id,
+          typeKey === "" ? undefined : typeKey
+        ),
+      }))
+    );
+    const availableTypes = new Set(
+      blockProbes.filter(({ hit }) => hit !== null).map(({ typeKey }) => typeKey)
+    );
     return {
       _id: event._id,
       name: event.name,
       slug: event.slug,
       identity: eventIdentity(event),
+      claimMode: event.claimMode === "all" ? ("all" as const) : ("one" as const),
+      codeTypes: candidateTypes.filter((t) => availableTypes.has(t)),
+      codeTypeValues: event.codeTypeValues,
+      soldOut: availableTypes.size === 0,
     };
   },
 });
@@ -1145,6 +1167,7 @@ const EVENT_CHILD_TABLES = [
   "eventFavorites",
   "accessRequests",
   "auditLogs",
+  "pickupTokens",
 ] as const;
 
 async function purgeEventBatch(

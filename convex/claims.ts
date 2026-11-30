@@ -9,14 +9,17 @@ import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isEventAdmin, requireEventAdmin } from "./admins";
 import { logAudit } from "./auditLog";
-import { isBlacklisted } from "./blacklist";
+import { isBlacklisted, recordBlacklistHit } from "./blacklist";
 import { blockValue, isArchivedType } from "./blockValues";
 import { codeTerms } from "./codeTerms";
 import { claimHistory } from "./claimCooldown";
 import { dropTypeIfEmpty } from "./codes";
 import { notExpired } from "./codeExpiry";
-import { resolveViewer, viewerEmail } from "./identity";
-import { canonicalIdentityKey } from "../lib/attendee-identity";
+import { eventIdentity, resolveViewer, viewerEmail } from "./identity";
+import {
+  canonicalIdentityKey,
+  normalizeIdentityKey,
+} from "../lib/attendee-identity";
 import { cleanClaimantName } from "../lib/claimant-name";
 import { CLAIM_WINDOW_DAYS, formatClaimDate } from "../lib/claim-cooldown";
 import {
@@ -594,6 +597,15 @@ export const allowReclaim = mutation({
         details: `Deleted claimed code ${code.code} so ${email} can claim again`,
       });
     }
+    const pickupRows = await ctx.db
+      .query("pickupTokens")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", args.eventId).eq("email", email)
+      )
+      .collect();
+    for (const row of pickupRows) {
+      await ctx.db.delete(row._id);
+    }
     for (const codeType of new Set(claimed.map((c) => c.codeType))) {
       await dropTypeIfEmpty(ctx, args.eventId, codeType);
     }
@@ -823,6 +835,291 @@ export const claim = mutation({
       alreadyClaimed: false,
       codes: [code],
       ...(emailedTo ? { emailedTo } : {}),
+    };
+  },
+});
+
+export const PICKUP_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+
+function generatePickupToken(): string {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function createPickupToken(
+  ctx: MutationCtx,
+  args: { eventId: Id<"events">; email: string; createdBy?: string }
+): Promise<string> {
+  const token = generatePickupToken();
+  await ctx.db.insert("pickupTokens", {
+    token,
+    eventId: args.eventId,
+    email: args.email,
+    expiresAt: Date.now() + PICKUP_TOKEN_TTL_MS,
+    createdBy: args.createdBy,
+  });
+  return token;
+}
+
+// Admin walk-up action: enrolls the attendee, immediately dispenses their
+// code(s), emails them via Resend (for email-identified events), and issues a
+// one-time pickup token so they can also scan a QR code on their phone without
+// signing in.
+export const walkUpDispense = mutation({
+  args: {
+    eventId: v.id("events"),
+    email: v.string(),
+    codeType: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const actorEmail = await requireEventAdmin(ctx, args.eventId);
+    const event = await ctx.db.get(args.eventId);
+    if (!event) throw new Error("Event not found");
+
+    const identity = eventIdentity(event);
+    const key = normalizeIdentityKey(identity, args.email);
+    if (!key) {
+      return {
+        ok: false as const,
+        reason: "invalid" as const,
+        error:
+          identity === "x"
+            ? "Enter a valid X handle."
+            : "Enter a valid email address.",
+      };
+    }
+
+    if (await isBlacklisted(ctx, key)) {
+      await recordBlacklistHit(ctx, args.eventId, key);
+      const pendingFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", args.eventId).eq("email", key)
+        )
+        .unique();
+      if (pendingFlag) {
+        await ctx.db.delete(pendingFlag._id);
+      }
+      return {
+        ok: false as const,
+        reason: "blacklisted" as const,
+        email: key,
+      };
+    }
+
+    const existing = await findParticipantRow(ctx, event, key);
+    if (existing && existing.blockedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "blocked" as const,
+        email: key,
+      };
+    }
+
+    let participant = existing;
+    const added = !existing;
+    if (!participant) {
+      const canonical = canonicalIdentityKey(key);
+      const id = await ctx.db.insert("emails", {
+        eventId: args.eventId,
+        email: key,
+        canonicalEmail: canonical,
+      });
+      const staleFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", args.eventId).eq("email", key)
+        )
+        .unique();
+      if (staleFlag) {
+        await ctx.db.delete(staleFlag._id);
+      }
+      participant = await ctx.db.get(id);
+    }
+
+    const all = dispensesAll(event);
+    const claimedRows = await claimedHere(ctx, event, key);
+
+    if (claimedRows.length === 0 && !cooldownWaived(participant)) {
+      const cooldown = await claimHistory(ctx, key);
+      if (cooldown.eligibleAt !== undefined) {
+        return {
+          ok: false as const,
+          reason: "cooldown" as const,
+          email: key,
+          added,
+          cooldownEligibleAt: cooldown.eligibleAt,
+        };
+      }
+    }
+
+    if (claimedRows.length > 0 && !all) {
+      const codes = await Promise.all(
+        claimedRows.map((c) => describeCode(ctx, event, c))
+      );
+      const pickupToken = await createPickupToken(ctx, {
+        eventId: event._id,
+        email: key,
+        createdBy: actorEmail ?? undefined,
+      });
+      return {
+        ok: true as const,
+        email: key,
+        alreadyClaimed: true,
+        codes,
+        pickupToken,
+      };
+    }
+
+    const reserved = await reservedFor(ctx, event, key);
+    const dispensed: Doc<"codes">[] = [];
+    if (all) {
+      const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
+      for (const block of openBlocks(event)) {
+        if (have.has(block ?? "")) continue;
+        const next = await nextForBlock(ctx, event, block, reserved);
+        if (!next) continue;
+        await ctx.db.patch(next._id, {
+          claimedBy: key,
+          claimedByCanonical: canonicalIdentityKey(key),
+          claimedAt: Date.now(),
+          reservedFor: undefined,
+        });
+        have.add(next.codeType ?? "");
+        dispensed.push(next);
+      }
+      if (dispensed.length === 0 && claimedRows.length === 0) {
+        return {
+          ok: false as const,
+          reason: "out_of_stock" as const,
+          error: "All codes for this event have been claimed.",
+        };
+      }
+    } else {
+      const requestedType = args.codeType?.trim() || undefined;
+      const available =
+        reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
+      if (!available) {
+        return {
+          ok: false as const,
+          reason: "out_of_stock" as const,
+          error:
+            requestedType !== undefined
+              ? `All "${requestedType}" codes for this event have been claimed.`
+              : "All codes for this event have been claimed.",
+        };
+      }
+      await ctx.db.patch(available._id, {
+        claimedBy: key,
+        claimedByCanonical: canonicalIdentityKey(key),
+        claimedAt: Date.now(),
+        reservedFor: undefined,
+      });
+      dispensed.push(available);
+    }
+
+    const allCodes = await Promise.all(
+      (await claimedHere(ctx, event, key)).map((c) =>
+        describeCode(ctx, event, c)
+      )
+    );
+    const dispensedCodes =
+      dispensed.length > 0
+        ? await Promise.all(dispensed.map((c) => describeCode(ctx, event, c)))
+        : [];
+    const recipientEmail = identity === "email" ? key : null;
+    const emailedTo = await scheduleClaimEmail(
+      ctx,
+      event,
+      recipientEmail,
+      dispensedCodes
+    );
+    const pickupToken = await createPickupToken(ctx, {
+      eventId: event._id,
+      email: key,
+      createdBy: actorEmail ?? undefined,
+    });
+    if (dispensed.length > 0) {
+      await logAudit(ctx, {
+        eventId: event._id,
+        action: "walkup_dispense",
+        actorEmail: actorEmail ?? undefined,
+        subjectEmail: key,
+        details: `Dispensed ${dispensed.length} walk-up ${dispensed.length === 1 ? "code" : "codes"}${emailedTo ? " and emailed attendee" : ""}`,
+      });
+    }
+    return {
+      ok: true as const,
+      email: key,
+      alreadyClaimed: dispensed.length === 0,
+      codes: allCodes,
+      pickupToken,
+      ...(emailedTo ? { emailedTo } : {}),
+    };
+  },
+});
+
+// Redeems a one-time walk-up pickup token without requiring sign-in. Marks the
+// token as consumed on first successful redemption so the link only opens once.
+export const redeemPickup = mutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const token = args.token.trim();
+    if (!token) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const row = await ctx.db
+      .query("pickupTokens")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!row) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const event = await ctx.db.get(row.eventId);
+    if (!event) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const identity = eventIdentity(event);
+    if (row.consumedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "used" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (row.expiresAt <= Date.now()) {
+      return {
+        ok: false as const,
+        reason: "expired" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    const claimedRows = await claimedHere(ctx, event, row.email);
+    if (claimedRows.length === 0) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    await ctx.db.patch(row._id, { consumedAt: Date.now() });
+    const codes = await Promise.all(
+      claimedRows.map((c) => describeCode(ctx, event, c))
+    );
+    return {
+      ok: true as const,
+      eventName: event.name,
+      eventSlug: event.slug,
+      instructions: event.claimInstructions,
+      contactEmail: event.contactEmail,
+      email: row.email,
+      identity,
+      codes,
     };
   },
 });
