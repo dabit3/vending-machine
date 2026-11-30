@@ -42,13 +42,18 @@ type DispensedSummary = {
   codeCount: number;
 };
 
+type PendingDispense = {
+  email: string;
+  codeType?: string;
+};
+
 export default function WalkUpClaim({ slug }: { slug: string }) {
   const event = useQuery(api.events.getBySlugForAdmin, { slug });
   const walkUpDispense = useMutation(api.claims.walkUpDispense);
 
   const [email, setEmail] = useState("");
   const [selectedType, setSelectedType] = useState<string | null>(null);
-  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingDispense | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [lastDispensed, setLastDispensed] = useState<DispensedSummary | null>(
@@ -68,14 +73,14 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   useEffect(() => {
     if (showQr) {
       addAnotherRef.current?.focus({ preventScroll: true });
-    } else if (pendingEmail) {
+    } else if (pending) {
       confirmRef.current?.focus({ preventScroll: true });
     } else if (wasShowingQr.current || wasConfirming.current) {
       emailRef.current?.focus({ preventScroll: true });
     }
     wasShowingQr.current = showQr;
-    wasConfirming.current = pendingEmail !== null;
-  }, [showQr, pendingEmail]);
+    wasConfirming.current = pending !== null;
+  }, [showQr, pending]);
 
   if (event === undefined) {
     return (
@@ -120,17 +125,17 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
       toast.error(`Enter a valid ${labels.addressNoun}`);
       return;
     }
-    setPendingEmail(trimmed);
+    setPending({ email: trimmed, codeType: activeCodeType });
   }
 
   async function handleConfirm() {
-    if (!pendingEmail) return;
+    if (!pending) return;
     setSubmitting(true);
     try {
       const result = await walkUpDispense({
         eventId,
-        email: pendingEmail,
-        codeType: activeCodeType || undefined,
+        email: pending.email,
+        codeType: pending.codeType || undefined,
       });
       if (!result.ok) {
         if (result.reason === "blacklisted") {
@@ -152,7 +157,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
         } else {
           toast.error(result.error);
         }
-        setPendingEmail(null);
+        setPending(null);
         return;
       }
 
@@ -173,7 +178,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
         codeCount: result.codes.length,
       });
       setEmail("");
-      setPendingEmail(null);
+      setPending(null);
       setShowQr(true);
     } catch (err) {
       toast.error(
@@ -186,7 +191,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
 
   function resetToForm() {
     setShowQr(false);
-    setPendingEmail(null);
+    setPending(null);
   }
 
   return (
@@ -223,10 +228,10 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                 Walk-up claim
               </span>
               <CardTitle className="font-heading text-2xl font-semibold tracking-[-0.02em]">
-                {pendingEmail ? "Confirm recipient" : "Dispense a code"}
+                {pending ? "Confirm recipient" : "Dispense a code"}
               </CardTitle>
               <CardDescription className="text-sm leading-relaxed">
-                {pendingEmail
+                {pending
                   ? byHandle
                     ? "Double-check the handle — confirming dispenses a real code right away."
                     : "Double-check the spelling — confirming dispenses a real credit code and emails it immediately."
@@ -245,13 +250,13 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                 </Alert>
               ) : null}
 
-              {pendingEmail ? (
+              {pending ? (
                 <div
                   className="flex flex-col gap-4"
                   onKeyDown={(e) => {
                     if (e.key === "Escape" && !submitting) {
                       e.preventDefault();
-                      setPendingEmail(null);
+                      setPending(null);
                     }
                   }}
                 >
@@ -260,13 +265,13 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       {byHandle ? "X handle" : "Email address"}
                     </div>
                     <div className="mt-1 font-mono text-base font-medium break-all">
-                      {pendingEmail}
+                      {pending.email}
                     </div>
-                    {activeCodeType ? (
+                    {pending.codeType ? (
                       <div className="mt-2 text-xs text-muted-foreground">
                         Code set:{" "}
                         <span className="font-medium text-foreground">
-                          {activeCodeType}
+                          {pending.codeType}
                         </span>
                       </div>
                     ) : null}
@@ -301,7 +306,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       size="lg"
                       className="w-full"
                       disabled={submitting}
-                      onClick={() => setPendingEmail(null)}
+                      onClick={() => setPending(null)}
                     >
                       <Pencil data-icon="inline-start" />
                       Edit {labels.noun}
