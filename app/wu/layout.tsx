@@ -10,5 +10,5 @@ export default function WalkUpLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <AdminShell>{children}</AdminShell>;
+  return <AdminShell minimal>{children}</AdminShell>;
 }
