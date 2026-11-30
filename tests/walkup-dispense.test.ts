@@ -487,4 +487,27 @@ describe("walkUpDispense & redeemPickup", () => {
     });
     expect(accepted.ok).toBe(true);
   });
+
+  test("blocks canonical email aliases from getting a second code on dynamic events", async () => {
+    const t = convexTest(schema, modules);
+    await t.run((ctx) => ctx.db.insert("admins", { email: sysAdmin.email }));
+    const admin = t.withIdentity(sysAdmin);
+    const { id: eventId } = await admin.mutation(api.events.create, {
+      name: "Open Meetup",
+      dynamic: true,
+    });
+    await admin.mutation(api.codes.add, { eventId, codes: ["DYN-1", "DYN-2"] });
+
+    const first = await admin.mutation(api.claims.walkUpDispense, {
+      eventId,
+      email: "alice@gmail.com",
+    });
+    expect(first.ok).toBe(true);
+
+    const alias = await admin.mutation(api.claims.walkUpDispense, {
+      eventId,
+      email: "a.lice+booth@gmail.com",
+    });
+    expect(alias).toMatchObject({ ok: false, reason: "duplicate_alias" });
+  });
 });

@@ -926,6 +926,20 @@ export const walkUpDispense = mutation({
       };
     }
 
+    const all = dispensesAll(event);
+    const claimedRows = await claimedHere(ctx, event, key);
+    if (
+      claimedRows.length === 0 &&
+      (await otherIdentityClaimedHere(ctx, event, key))
+    ) {
+      return {
+        ok: false as const,
+        reason: "duplicate_alias" as const,
+        error:
+          "A code for this event has already been claimed with this email address.",
+      };
+    }
+
     let participant = existing;
     const added = !existing;
     if (!participant) {
@@ -946,9 +960,6 @@ export const walkUpDispense = mutation({
       }
       participant = await ctx.db.get(id);
     }
-
-    const all = dispensesAll(event);
-    const claimedRows = await claimedHere(ctx, event, key);
 
     if (claimedRows.length === 0 && !cooldownWaived(participant)) {
       const cooldown = await claimHistory(ctx, key);
