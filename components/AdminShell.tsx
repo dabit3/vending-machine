@@ -11,13 +11,21 @@ import { getAppName } from "@/lib/app-name";
 
 export default function AdminShell({
   children,
+  minimal = false,
 }: {
   children: React.ReactNode;
+  minimal?: boolean;
 }) {
   return (
     <div className="flex min-h-screen flex-col">
       <HeaderBar>
-        <div className="mx-auto flex min-h-14 max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:h-14 sm:flex-nowrap sm:px-6 sm:py-0">
+        <div
+          className={
+            minimal
+              ? "mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6"
+              : "mx-auto flex min-h-14 max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:h-14 sm:flex-nowrap sm:px-6 sm:py-0"
+          }
+        >
           <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/"
@@ -26,21 +34,24 @@ export default function AdminShell({
             >
               <BrandWordmark />
             </Link>
-            <Badge
-              variant="outline"
-              className="shrink-0"
-            >
-              Admin
-            </Badge>
+            {!minimal ? (
+              <Badge variant="outline" className="shrink-0">
+                Admin
+              </Badge>
+            ) : null}
           </div>
-          <div className="order-last w-full overflow-x-auto sm:order-none sm:ml-auto sm:w-auto">
-            <AdminNav />
-          </div>
+          {!minimal ? (
+            <div className="order-last w-full overflow-x-auto sm:order-none sm:ml-auto sm:w-auto">
+              <AdminNav />
+            </div>
+          ) : null}
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-            <Separator
-              orientation="vertical"
-              className="hidden !h-5 sm:block"
-            />
+            {!minimal ? (
+              <Separator
+                orientation="vertical"
+                className="hidden !h-5 sm:block"
+              />
+            ) : null}
             <ProfileMenu />
           </div>
         </div>

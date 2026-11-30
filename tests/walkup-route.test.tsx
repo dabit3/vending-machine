@@ -43,6 +43,16 @@ vi.mock("../components/PickupPage", () => ({
   default: ({ token }: { token: string }) => <div data-pickup-token={token} />,
 }));
 
+vi.mock("../components/ProfileMenu", () => ({
+  default: () => <div data-profile-menu="true" />,
+}));
+
+vi.mock("../components/AdminGate", () => ({
+  default: ({ children }: { children: React.ReactNode }) => (
+    <div data-admin-gate="true">{children}</div>
+  ),
+}));
+
 const modules = import.meta.glob("../convex/**/*.ts");
 const sysAdmin = { subject: "admin", email: "admin@example.com", emailVerified: true };
 const organizer = { subject: "org", email: "org@example.com", emailVerified: true };
@@ -209,4 +219,33 @@ test("/pickup/[token] renders PickupPage with the route token", async () => {
     await CodePickupPage({ params: Promise.resolve({ token: "tok_abc123" }) }),
   );
   expect(html).toContain('data-pickup-token="tok_abc123"');
+});
+
+test("WalkUpLayout renders minimal chrome with logo, profile menu, and footer but no admin nav links", async () => {
+  const { default: WalkUpLayout } = await import("../app/wu/layout");
+  const { default: AdminShell } = await import("../components/AdminShell");
+
+  const walkUpHtml = renderToStaticMarkup(
+    <WalkUpLayout>
+      <div>walk-up body</div>
+    </WalkUpLayout>,
+  );
+  expect(walkUpHtml).toContain('href="/"');
+  expect(walkUpHtml).toContain('data-profile-menu="true"');
+  expect(walkUpHtml).toContain('data-admin-gate="true"');
+  expect(walkUpHtml).toContain("<footer");
+  expect(walkUpHtml).toContain('id="main-content"');
+  expect(walkUpHtml).not.toContain('href="/admin"');
+  expect(walkUpHtml).not.toContain('href="/admin/codes"');
+  expect(walkUpHtml).not.toContain('href="/admin/blacklist"');
+  expect(walkUpHtml).not.toContain('href="/admin/admins"');
+  expect(walkUpHtml).not.toContain(">Admin<");
+
+  const defaultAdminHtml = renderToStaticMarkup(
+    <AdminShell>
+      <div>admin body</div>
+    </AdminShell>,
+  );
+  expect(defaultAdminHtml).toContain('href="/admin"');
+  expect(defaultAdminHtml).toContain(">Admin<");
 });
