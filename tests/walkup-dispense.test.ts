@@ -464,4 +464,27 @@ describe("walkUpDispense & redeemPickup", () => {
     );
     expect(remainingTokens).toEqual([]);
   });
+
+  test("enforces company-domain restrictions on walk-up dispenses", async () => {
+    const t = convexTest(schema, modules);
+    await t.run((ctx) => ctx.db.insert("admins", { email: sysAdmin.email }));
+    const admin = t.withIdentity(sysAdmin);
+    const { id: eventId } = await admin.mutation(api.events.create, {
+      name: "Acme Event",
+      allowedDomains: ["acme.com"],
+    });
+    await admin.mutation(api.codes.add, { eventId, codes: ["ACME-1"] });
+
+    const rejected = await admin.mutation(api.claims.walkUpDispense, {
+      eventId,
+      email: "outsider@gmail.com",
+    });
+    expect(rejected).toMatchObject({ ok: false, reason: "wrong_domain" });
+
+    const accepted = await admin.mutation(api.claims.walkUpDispense, {
+      eventId,
+      email: "alice@acme.com",
+    });
+    expect(accepted.ok).toBe(true);
+  });
 });

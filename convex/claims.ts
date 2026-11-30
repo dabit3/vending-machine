@@ -888,6 +888,17 @@ export const walkUpDispense = mutation({
       };
     }
 
+    if (
+      hasAllowedDomains(event) &&
+      !matchesAllowedDomain(key, event.allowedDomains)
+    ) {
+      return {
+        ok: false as const,
+        reason: "wrong_domain" as const,
+        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+      };
+    }
+
     if (await isBlacklisted(ctx, key)) {
       await recordBlacklistHit(ctx, args.eventId, key);
       const pendingFlag = await ctx.db
