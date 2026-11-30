@@ -937,17 +937,17 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                       {submitting ? (
                         <>
                           <Spinner data-icon="inline-start" />
-                          Checking the list...
+                          <span>Checking the list...</span>
                         </>
                       ) : mustReadInstructions ? (
                         <>
                           <BookOpen data-icon="inline-start" />
-                          Read how to redeem
+                          <span>Read how to redeem</span>
                         </>
                       ) : getsAll ? (
-                        "Dispense my codes"
+                        <span>Dispense my codes</span>
                       ) : (
-                        "Dispense my code"
+                        <span>Dispense my code</span>
                       )}
                     </Button>
                     <div className="flex flex-col gap-2">
@@ -1129,12 +1129,12 @@ function GetInTouch({
             {copied ? (
               <>
                 <Check data-icon="inline-start" aria-hidden />
-                Copied
+                <span>Copied</span>
               </>
             ) : (
               <>
                 <Copy data-icon="inline-start" aria-hidden />
-                Copy address
+                <span>Copy address</span>
               </>
             )}
           </Button>
@@ -1328,12 +1328,12 @@ function CopyCodeButton({
             data-icon="inline-start"
             className="animate-in zoom-in-50 duration-200 motion-reduce:animate-none"
           />
-          Copied
+          <span>Copied</span>
         </>
       ) : (
         <>
           <Copy data-icon="inline-start" />
-          {label}
+          <span>{label}</span>
         </>
       )}
     </Button>
@@ -1443,7 +1443,10 @@ function Receipt({
                 ? `Your “${single.codeType}” code`
                 : "Your credit code"}
             </div>
-            <div className="mt-2 font-mono text-3xl font-medium tracking-[0.06em] break-all select-all sm:text-4xl">
+            <div
+              translate="no"
+              className="notranslate mt-2 font-mono text-3xl font-medium tracking-[0.06em] break-all select-all sm:text-4xl"
+            >
               {single.code}
             </div>
             <CodeExpiry expiresAt={single.expiresAt} />
@@ -1476,7 +1479,10 @@ function Receipt({
                     </span>
                   </div>
                   <div>
-                    <div className="font-mono text-2xl font-medium tracking-[0.06em] break-all select-all sm:text-3xl">
+                    <div
+                      translate="no"
+                      className="notranslate font-mono text-2xl font-medium tracking-[0.06em] break-all select-all sm:text-3xl"
+                    >
                       {item.code}
                     </div>
                     <CodeExpiry expiresAt={item.expiresAt} />
@@ -1516,7 +1522,7 @@ function Receipt({
                 aria-busy={collecting}
               >
                 {collecting ? <Spinner data-icon="inline-start" /> : null}
-                Dispense it now
+                <span>Dispense it now</span>
               </Button>
             </AlertDescription>
           </Alert>
