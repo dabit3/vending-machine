@@ -338,7 +338,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                         aria-label="Code set"
                         className="grid grid-cols-1 gap-2"
                       >
-                        {selectableTypes.map((typeKey) => {
+                        {selectableTypes.map((typeKey, index) => {
                           const selected = activeCodeType === typeKey;
                           const rawValue =
                             event.codeTypeValues?.[blockKey(typeKey)];
@@ -351,7 +351,33 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                               type="button"
                               role="radio"
                               aria-checked={selected}
+                              tabIndex={selected ? 0 : -1}
                               onClick={() => setSelectedType(typeKey)}
+                              onKeyDown={(e) => {
+                                let nextIndex: number | null = null;
+                                if (
+                                  e.key === "ArrowDown" ||
+                                  e.key === "ArrowRight"
+                                ) {
+                                  nextIndex =
+                                    (index + 1) % selectableTypes.length;
+                                } else if (
+                                  e.key === "ArrowUp" ||
+                                  e.key === "ArrowLeft"
+                                ) {
+                                  nextIndex =
+                                    (index - 1 + selectableTypes.length) %
+                                    selectableTypes.length;
+                                }
+                                if (nextIndex === null) return;
+                                e.preventDefault();
+                                setSelectedType(selectableTypes[nextIndex]);
+                                const radios =
+                                  e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                                    '[role="radio"]',
+                                  );
+                                radios?.[nextIndex]?.focus();
+                              }}
                               className={cn(
                                 "flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors",
                                 selected
