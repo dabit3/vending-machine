@@ -66,7 +66,10 @@ export default function BulkAdminAdd({
   }
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div
+      className={cn("flex flex-col gap-2", className)}
+      data-prevent-auto-reload={text.trim() || busy ? "true" : undefined}
+    >
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

@@ -198,7 +198,10 @@ export default function StripeCodeStudio({
   );
 
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div
+      className="mx-auto w-full max-w-2xl"
+      data-prevent-auto-reload={savedId || busy || pending ? "true" : undefined}
+    >
       <Card>
         <CardHeader>
           <CardTitle>
