@@ -13,7 +13,7 @@ export async function adminEmailStatus(ctx: QueryCtx | MutationCtx) {
   const match = await ctx.db
     .query("admins")
     .withIndex("by_email", (q) => q.eq("email", email))
-    .unique();
+    .first();
   return { email, isAdmin: match !== null };
 }
 
@@ -43,7 +43,7 @@ export async function isEventAdmin(
     .withIndex("by_event_email", (q) =>
       q.eq("eventId", eventId).eq("email", email)
     )
-    .unique();
+    .first();
   return match !== null;
 }
 

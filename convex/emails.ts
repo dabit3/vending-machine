@@ -379,39 +379,41 @@ export const listCooldowns = query({
         ...args.paginationOpts,
         numItems: Math.min(args.paginationOpts.numItems, COOLDOWN_PAGE_SIZE),
       });
+    const legacyBlacklist = await legacyBlacklistedCanonicals(ctx);
+    const entries = await Promise.all(
+      result.page.map(async (row) => {
+        if (row.blockedAt !== undefined) return null;
+        const claimedHere = await ctx.db
+          .query("codes")
+          .withIndex("by_event_claimedBy", (q) =>
+            q.eq("eventId", args.eventId).eq("claimedBy", row.email)
+          )
+          .first();
+        if (claimedHere) return null;
+        if (await isBlacklisted(ctx, row.email, legacyBlacklist)) return null;
+        const waived = row.cooldownWaivedAt !== undefined;
+        const history = await claimHistory(ctx, row.email);
+        if (history.eligibleAt === undefined && !waived) return null;
+        return {
+          id: row._id,
+          email: row.email,
+          recent: history.recent,
+          eligibleAt: history.eligibleAt,
+          waived,
+        };
+      })
+    );
     const page: {
       id: Id<"emails">;
       email: string;
       recent: number;
       eligibleAt?: number;
       waived: boolean;
-    }[] = [];
-    const legacyBlacklist = await legacyBlacklistedCanonicals(ctx);
-    for (const row of result.page) {
-      if (row.blockedAt !== undefined) continue;
-      if (await isBlacklisted(ctx, row.email, legacyBlacklist)) continue;
-      const claimedHere = await ctx.db
-        .query("codes")
-        .withIndex("by_event_claimedBy", (q) =>
-          q.eq("eventId", args.eventId).eq("claimedBy", row.email)
-        )
-        .first();
-      if (claimedHere) continue;
-      const waived = row.cooldownWaivedAt !== undefined;
-      const history = await claimHistory(ctx, row.email);
-      if (history.eligibleAt === undefined && !waived) continue;
-      page.push({
-        id: row._id,
-        email: row.email,
-        recent: history.recent,
-        eligibleAt: history.eligibleAt,
-        waived,
-      });
-    }
+    }[] = entries.filter((entry) => entry !== null);
     return { ...result, page };
   },
 });
-const COOLDOWN_PAGE_SIZE = 500;
+export const COOLDOWN_PAGE_SIZE = 100;
 
 // Lets a listed attendee claim from this event despite the cross-event
 // limit of 2 codes every 60 days. Scoped to this event's participant row,

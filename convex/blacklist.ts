@@ -31,24 +31,27 @@ export async function isBlacklisted(
   email: string,
   legacyCanonicals?: Set<string>
 ) {
-  const exact = await ctx.db
-    .query("blacklistedEmails")
-    .withIndex("by_email", (q) => q.eq("email", email))
-    .first();
-  if (exact) return true;
   const canonical = canonicalIdentityKey(email);
-  if (canonical !== email) {
-    const legacyCanonical = await ctx.db
+  const lookups = [
+    ctx.db
       .query("blacklistedEmails")
-      .withIndex("by_email", (q) => q.eq("email", canonical))
-      .first();
-    if (legacyCanonical) return true;
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first(),
+    ctx.db
+      .query("blacklistedEmails")
+      .withIndex("by_canonicalEmail", (q) => q.eq("canonicalEmail", canonical))
+      .first(),
+  ];
+  if (canonical !== email) {
+    lookups.push(
+      ctx.db
+        .query("blacklistedEmails")
+        .withIndex("by_email", (q) => q.eq("email", canonical))
+        .first()
+    );
   }
-  const byCanonical = await ctx.db
-    .query("blacklistedEmails")
-    .withIndex("by_canonicalEmail", (q) => q.eq("canonicalEmail", canonical))
-    .first();
-  if (byCanonical) return true;
+  const matches = await Promise.all(lookups);
+  if (matches.some((match) => match !== null)) return true;
   const legacy = legacyCanonicals ?? (await legacyBlacklistedCanonicals(ctx));
   return legacy.has(canonical);
 }

@@ -23,43 +23,47 @@ export async function claimHistory(
     for (const row of rows) byId.set(row._id, row);
   };
 
-  add(
-    await ctx.db
+  const canonical = canonicalIdentityKey(key);
+  const initialLookups: Promise<Doc<"codes">[]>[] = [
+    ctx.db
       .query("codes")
       .withIndex("by_claimedBy", (q) => q.eq("claimedBy", key))
-      .collect()
-  );
-
-  const canonical = canonicalIdentityKey(key);
+      .collect(),
+    ctx.db
+      .query("codes")
+      .withIndex("by_claimedByCanonical", (q) =>
+        q.eq("claimedByCanonical", canonical)
+      )
+      .collect(),
+  ];
   if (canonical !== key) {
-    add(
-      await ctx.db
+    initialLookups.push(
+      ctx.db
         .query("codes")
         .withIndex("by_claimedBy", (q) => q.eq("claimedBy", canonical))
         .collect()
     );
   }
-  add(
-    await ctx.db
-      .query("codes")
-      .withIndex("by_claimedByCanonical", (q) =>
-        q.eq("claimedByCanonical", canonical)
-      )
-      .collect()
-  );
+  const xAccountLookup =
+    isXHandleKey(key) && !userId
+      ? ctx.db
+          .query("xAccounts")
+          .withIndex("by_handle", (q) => q.eq("handle", key))
+          .first()
+      : Promise.resolve(null);
+
+  const [initialResults, xAccount] = await Promise.all([
+    Promise.all(initialLookups),
+    xAccountLookup,
+  ]);
+  for (const rows of initialResults) add(rows);
 
   const userIds = new Set<string>();
   if (userId) userIds.add(userId);
   if (isXHandleKey(key)) {
     // Only resolve the handle's current owner when no signed-in userId was
     // passed; a reassigned X handle must not inherit a former owner's claims.
-    if (!userId) {
-      const xAccount = await ctx.db
-        .query("xAccounts")
-        .withIndex("by_handle", (q) => q.eq("handle", key))
-        .first();
-      if (xAccount) userIds.add(xAccount.clerkUserId);
-    }
+    if (xAccount) userIds.add(xAccount.clerkUserId);
   } else {
     // Verified email aliases belong to the same mailbox, so also include any
     // Clerk account that previously claimed under this canonical email.
@@ -68,13 +72,16 @@ export async function claimHistory(
     }
   }
 
-  for (const uid of userIds) {
-    add(
-      await ctx.db
-        .query("codes")
-        .withIndex("by_claimedByUserId", (q) => q.eq("claimedByUserId", uid))
-        .collect()
+  if (userIds.size > 0) {
+    const byUserResults = await Promise.all(
+      [...userIds].map((uid) =>
+        ctx.db
+          .query("codes")
+          .withIndex("by_claimedByUserId", (q) => q.eq("claimedByUserId", uid))
+          .collect()
+      )
     );
+    for (const rows of byUserResults) add(rows);
   }
 
   const claims = [...byId.values()];
