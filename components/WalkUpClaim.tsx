@@ -7,7 +7,6 @@ import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -32,8 +31,8 @@ function subscribeNoop() {
   return () => {};
 }
 
-export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
-  const event = useQuery(api.events.get, { id });
+export default function WalkUpClaim({ slug }: { slug: string }) {
+  const event = useQuery(api.events.getBySlugForAdmin, { slug });
   const addEmails = useMutation(api.emails.add);
 
   const [email, setEmail] = useState("");
@@ -75,6 +74,7 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
     );
   }
 
+  const eventId = event._id;
   const claimUrl = origin ? `${origin}/${event.slug}` : "";
   const identity = event.identity;
   const byHandle = identity === "x";
@@ -91,7 +91,7 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
     try {
       const { added, skipped, blacklisted, cooldownEligibleAt } =
         await addEmails({
-          eventId: id,
+          eventId,
           emails: [trimmed],
           walkUp: true,
         });
@@ -137,7 +137,7 @@ export default function WalkUpClaim({ id }: { id: Id<"events"> }) {
           variant="ghost"
           size="xs"
           className="-ml-2 text-muted-foreground"
-          render={<Link href={`/admin/events/${id}`} />}
+          render={<Link href={`/admin/events/${eventId}`} />}
           nativeButton={false}
         >
           <ArrowLeft data-icon="inline-start" />

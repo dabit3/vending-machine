@@ -74,7 +74,7 @@ test("/sign-in honors sign_in_force_redirect_url from SignInButton redirect mode
   expect(html).toContain('data-show-sign-in="false"');
 });
 
-test("/sign-in shows operator copy only for /admin return paths", async () => {
+test("/sign-in shows operator copy only for /admin and /wu return paths", async () => {
   const adminHtml = renderToStaticMarkup(
     await SignInPage({
       searchParams: Promise.resolve({ redirect_url: "/admin/events/abc" }),
@@ -83,6 +83,14 @@ test("/sign-in shows operator copy only for /admin return paths", async () => {
   expect(adminHtml).toContain("Operator access");
   expect(adminHtml).toContain("Sign in to the control room");
 
+  const walkUpHtml = renderToStaticMarkup(
+    await SignInPage({
+      searchParams: Promise.resolve({ redirect_url: "/wu/my-event" }),
+    }),
+  );
+  expect(walkUpHtml).toContain("Operator access");
+  expect(walkUpHtml).toContain("Sign in to the control room");
+
   const slugHtml = renderToStaticMarkup(
     await SignInPage({
       searchParams: Promise.resolve({ redirect_url: "/admin-meetup" }),
@@ -90,6 +98,14 @@ test("/sign-in shows operator copy only for /admin return paths", async () => {
   );
   expect(slugHtml).toContain("Sign in to your account");
   expect(slugHtml).not.toContain("control room");
+
+  const wuSlugHtml = renderToStaticMarkup(
+    await SignInPage({
+      searchParams: Promise.resolve({ redirect_url: "/wu-meetup" }),
+    }),
+  );
+  expect(wuSlugHtml).toContain("Sign in to your account");
+  expect(wuSlugHtml).not.toContain("control room");
 });
 
 // Clerk's modal mode keeps email verification steps in memory only, so

@@ -55,7 +55,7 @@ test("robots.txt allows crawling event routes so crawlers can read noindex, whil
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/sign-in", "/sign-up"],
+      disallow: ["/admin", "/wu", "/sign-in", "/sign-up"],
     },
   });
 });
@@ -186,6 +186,7 @@ test("event opengraph image returns 404 for unknown slugs", async () => {
 
 test("admin and auth routes carry noindex metadata", async () => {
   const { metadata: adminMeta } = await import("../app/admin/layout");
+  const { metadata: walkUpMeta } = await import("../app/wu/layout");
   const { metadata: signInMeta } = await import(
     "../app/sign-in/[[...sign-in]]/page"
   );
@@ -194,6 +195,7 @@ test("admin and auth routes carry noindex metadata", async () => {
   );
 
   expect(adminMeta.robots).toEqual({ index: false, follow: false });
+  expect(walkUpMeta.robots).toEqual({ index: false, follow: false });
   expect(signInMeta.robots).toEqual({ index: false, follow: false });
   expect(signUpMeta.robots).toEqual({ index: false, follow: false });
 });

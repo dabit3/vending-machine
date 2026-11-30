@@ -51,6 +51,7 @@ const RESERVED_SLUGS = new Set([
   "sign-in",
   "sign-up",
   "terms",
+  "wu",
 ]);
 
 function slugify(name: string): string {
@@ -304,6 +305,31 @@ export const get = query({
       contactEmail: event.contactEmail,
       createdBy: event.createdBy,
       archivedAt: event.archivedAt,
+    };
+  },
+});
+
+export const getBySlugForAdmin = query({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    const { email, isAdmin } = await adminEmailStatus(ctx);
+    if (!email) throw new Error("Not authenticated");
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+    if (!event) {
+      if (!isAdmin) throw new Error("Not an admin for this event");
+      return null;
+    }
+    if (!isAdmin && !(await isEventAdmin(ctx, event._id))) {
+      throw new Error("Not an admin for this event");
+    }
+    return {
+      _id: event._id,
+      name: event.name,
+      slug: event.slug,
+      identity: eventIdentity(event),
     };
   },
 });

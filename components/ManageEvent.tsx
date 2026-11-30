@@ -823,7 +823,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
-              render={<Link href={`/admin/events/${id}/walkup`} />}
+              render={<Link href={`/wu/${event.slug}`} />}
               nativeButton={false}
             >
               <UserPlus data-icon="inline-start" />
