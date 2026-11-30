@@ -72,8 +72,8 @@ describe("hasUnsavedOrActivePageState", () => {
   function fakeDocument(opts: {
     preventAutoReload?: boolean;
     dialog?: boolean;
-    inputs?: Array<{ type?: string; value: string }>;
-    textareas?: Array<{ value: string }>;
+    inputs?: Array<{ type?: string; value: string; defaultValue?: string }>;
+    textareas?: Array<{ value: string; defaultValue?: string }>;
   }): Document {
     return {
       querySelector: (selector: string) => {
@@ -87,11 +87,15 @@ describe("hasUnsavedOrActivePageState", () => {
       },
       querySelectorAll: (selector: string) => {
         if (selector === "textarea") {
-          return (opts.textareas ?? []) as unknown as NodeListOf<Element>;
+          return (opts.textareas ?? []).map((textarea) => ({
+            value: textarea.value,
+            defaultValue: textarea.defaultValue ?? "",
+          })) as unknown as NodeListOf<Element>;
         }
         if (selector === "input") {
           return (opts.inputs ?? []).map((input) => ({
             value: input.value,
+            defaultValue: input.defaultValue ?? "",
             getAttribute: (attr: string) =>
               attr === "type" ? (input.type ?? null) : null,
           })) as unknown as NodeListOf<Element>;
@@ -101,16 +105,17 @@ describe("hasUnsavedOrActivePageState", () => {
     } as unknown as Document;
   }
 
-  test("returns false for a clean page with empty or non-text inputs", () => {
+  test("returns false for a clean page with untouched or non-text inputs", () => {
     expect(
       hasUnsavedOrActivePageState(
         fakeDocument({
           inputs: [
-            { type: "email", value: "   " },
-            { type: "hidden", value: "token" },
-            { type: "checkbox", value: "on" },
+            { type: "email", value: "", defaultValue: "" },
+            { type: "text", value: "Saved Event", defaultValue: "Saved Event" },
+            { type: "hidden", value: "token", defaultValue: "" },
+            { type: "checkbox", value: "on", defaultValue: "" },
           ],
-          textareas: [{ value: "" }],
+          textareas: [{ value: "Saved notes", defaultValue: "Saved notes" }],
         }),
       ),
     ).toBe(false);
@@ -125,12 +130,16 @@ describe("hasUnsavedOrActivePageState", () => {
     );
     expect(
       hasUnsavedOrActivePageState(
-        fakeDocument({ inputs: [{ type: "email", value: "nader@example.com" }] }),
+        fakeDocument({
+          inputs: [{ type: "email", value: "nader@example.com", defaultValue: "" }],
+        }),
       ),
     ).toBe(true);
     expect(
       hasUnsavedOrActivePageState(
-        fakeDocument({ textareas: [{ value: "draft notes" }] }),
+        fakeDocument({
+          textareas: [{ value: "draft notes", defaultValue: "" }],
+        }),
       ),
     ).toBe(true);
   });

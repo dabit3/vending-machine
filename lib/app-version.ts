@@ -49,13 +49,13 @@ export function hasUnsavedOrActivePageState(doc: Document): boolean {
   }
   const textareas = doc.querySelectorAll("textarea");
   for (const textarea of textareas) {
-    if (textarea.value.trim().length > 0) return true;
+    if (textarea.value !== textarea.defaultValue) return true;
   }
   const inputs = doc.querySelectorAll("input");
   for (const input of inputs) {
     const type = (input.getAttribute("type") || "text").toLowerCase();
     if (NON_TEXT_INPUT_TYPES.has(type)) continue;
-    if (input.value.trim().length > 0) return true;
+    if (input.value !== input.defaultValue) return true;
   }
   return false;
 }
