@@ -83,6 +83,9 @@ export default function VersionGuard() {
   const lastActivityRef = useRef<number>(0);
   const lastCheckRef = useRef<number>(0);
   const inFlightRef = useRef(false);
+  const initialFieldValuesRef = useRef<WeakMap<Element, string>>(
+    new WeakMap(),
+  );
   const online = useSyncExternalStore(
     subscribeToConnection,
     () => navigator.onLine,
@@ -104,7 +107,10 @@ export default function VersionGuard() {
         serverVersion,
         lastActivityAt: lastActivityRef.current,
         now: Date.now(),
-        hasActiveState: hasUnsavedOrActivePageState(document),
+        hasActiveState: hasUnsavedOrActivePageState(
+          document,
+          initialFieldValuesRef.current,
+        ),
         lastReloadedVersion: readLastReloadedVersion(),
       })
     ) {
@@ -158,8 +164,33 @@ export default function VersionGuard() {
     lastActivityRef.current = Date.now();
     lastCheckRef.current = Date.now();
 
-    const markActive = () => {
+    const recordFieldBaseline = (target: EventTarget | null, fallback?: string) => {
+      if (
+        !(
+          target instanceof HTMLInputElement ||
+          target instanceof HTMLTextAreaElement
+        )
+      ) {
+        return;
+      }
+      if (!initialFieldValuesRef.current.has(target)) {
+        initialFieldValuesRef.current.set(
+          target,
+          fallback !== undefined ? fallback : target.value,
+        );
+      }
+    };
+
+    recordFieldBaseline(document.activeElement);
+
+    const onFocusIn = (event: FocusEvent) => {
+      recordFieldBaseline(event.target);
+    };
+    const markActive = (event: Event) => {
       lastActivityRef.current = Date.now();
+      if (event.type === "input" || event.type === "change") {
+        recordFieldBaseline(event.target, "");
+      }
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
@@ -177,6 +208,7 @@ export default function VersionGuard() {
       void checkVersion();
     }, VERSION_CHECK_INTERVAL_MS);
 
+    document.addEventListener("focusin", onFocusIn, { passive: true });
     window.addEventListener("pointerdown", markActive, { passive: true });
     window.addEventListener("keydown", markActive, { passive: true });
     window.addEventListener("input", markActive, { passive: true });
@@ -187,6 +219,7 @@ export default function VersionGuard() {
 
     return () => {
       window.clearInterval(interval);
+      document.removeEventListener("focusin", onFocusIn);
       window.removeEventListener("pointerdown", markActive);
       window.removeEventListener("keydown", markActive);
       window.removeEventListener("input", markActive);

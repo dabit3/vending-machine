@@ -72,10 +72,30 @@ describe("hasUnsavedOrActivePageState", () => {
   function fakeDocument(opts: {
     preventAutoReload?: boolean;
     dialog?: boolean;
-    inputs?: Array<{ type?: string; value: string; defaultValue?: string }>;
-    textareas?: Array<{ value: string; defaultValue?: string }>;
-  }): Document {
-    return {
+    inputs?: Array<{ type?: string; value: string; initialValue?: string }>;
+    textareas?: Array<{ value: string; initialValue?: string }>;
+  }): { doc: Document; initialValues: WeakMap<Element, string> } {
+    const initialValues = new WeakMap<Element, string>();
+    const textareaEls = (opts.textareas ?? []).map((textarea) => {
+      const el = { value: textarea.value } as unknown as Element;
+      if (textarea.initialValue !== undefined) {
+        initialValues.set(el, textarea.initialValue);
+      }
+      return el;
+    });
+    const inputEls = (opts.inputs ?? []).map((input) => {
+      const el = {
+        value: input.value,
+        getAttribute: (attr: string) =>
+          attr === "type" ? (input.type ?? null) : null,
+      } as unknown as Element;
+      if (input.initialValue !== undefined) {
+        initialValues.set(el, input.initialValue);
+      }
+      return el;
+    });
+
+    const doc = {
       querySelector: (selector: string) => {
         if (selector === '[data-prevent-auto-reload="true"]') {
           return opts.preventAutoReload ? ({} as Element) : null;
@@ -87,59 +107,78 @@ describe("hasUnsavedOrActivePageState", () => {
       },
       querySelectorAll: (selector: string) => {
         if (selector === "textarea") {
-          return (opts.textareas ?? []).map((textarea) => ({
-            value: textarea.value,
-            defaultValue: textarea.defaultValue ?? "",
-          })) as unknown as NodeListOf<Element>;
+          return textareaEls as unknown as NodeListOf<Element>;
         }
         if (selector === "input") {
-          return (opts.inputs ?? []).map((input) => ({
-            value: input.value,
-            defaultValue: input.defaultValue ?? "",
-            getAttribute: (attr: string) =>
-              attr === "type" ? (input.type ?? null) : null,
-          })) as unknown as NodeListOf<Element>;
+          return inputEls as unknown as NodeListOf<Element>;
         }
         return [] as unknown as NodeListOf<Element>;
       },
     } as unknown as Document;
+
+    return { doc, initialValues };
   }
 
   test("returns false for a clean page with untouched or non-text inputs", () => {
-    expect(
-      hasUnsavedOrActivePageState(
-        fakeDocument({
-          inputs: [
-            { type: "email", value: "", defaultValue: "" },
-            { type: "text", value: "Saved Event", defaultValue: "Saved Event" },
-            { type: "hidden", value: "token", defaultValue: "" },
-            { type: "checkbox", value: "on", defaultValue: "" },
-          ],
-          textareas: [{ value: "Saved notes", defaultValue: "Saved notes" }],
-        }),
-      ),
-    ).toBe(false);
+    const { doc, initialValues } = fakeDocument({
+      inputs: [
+        { type: "email", value: "", initialValue: "" },
+        { type: "text", value: "Saved Event" },
+        { type: "text", value: "Saved Event", initialValue: "Saved Event" },
+        { type: "hidden", value: "token", initialValue: "" },
+        { type: "checkbox", value: "on", initialValue: "" },
+      ],
+      textareas: [
+        { value: "Saved notes" },
+        { value: "Saved notes", initialValue: "Saved notes" },
+      ],
+    });
+    expect(hasUnsavedOrActivePageState(doc, initialValues)).toBe(false);
   });
 
   test("returns true when an input, textarea, dialog, or opt-out marker is active", () => {
-    expect(
-      hasUnsavedOrActivePageState(fakeDocument({ preventAutoReload: true })),
-    ).toBe(true);
-    expect(hasUnsavedOrActivePageState(fakeDocument({ dialog: true }))).toBe(
+    const marker = fakeDocument({ preventAutoReload: true });
+    expect(hasUnsavedOrActivePageState(marker.doc, marker.initialValues)).toBe(
       true,
     );
+
+    const dialog = fakeDocument({ dialog: true });
+    expect(hasUnsavedOrActivePageState(dialog.doc, dialog.initialValues)).toBe(
+      true,
+    );
+
+    const editedInput = fakeDocument({
+      inputs: [
+        { type: "email", value: "nader@example.com", initialValue: "" },
+      ],
+    });
+    expect(
+      hasUnsavedOrActivePageState(editedInput.doc, editedInput.initialValues),
+    ).toBe(true);
+
+    const editedPrepopulated = fakeDocument({
+      inputs: [
+        {
+          type: "text",
+          value: "Renamed Event",
+          initialValue: "Saved Event",
+        },
+      ],
+    });
     expect(
       hasUnsavedOrActivePageState(
-        fakeDocument({
-          inputs: [{ type: "email", value: "nader@example.com", defaultValue: "" }],
-        }),
+        editedPrepopulated.doc,
+        editedPrepopulated.initialValues,
       ),
     ).toBe(true);
+
+    const editedTextarea = fakeDocument({
+      textareas: [{ value: "draft notes", initialValue: "" }],
+    });
     expect(
       hasUnsavedOrActivePageState(
-        fakeDocument({
-          textareas: [{ value: "draft notes", defaultValue: "" }],
-        }),
+        editedTextarea.doc,
+        editedTextarea.initialValues,
       ),
     ).toBe(true);
   });

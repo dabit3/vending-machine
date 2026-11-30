@@ -40,7 +40,10 @@ export function isAdminOrWalkUpPath(
   );
 }
 
-export function hasUnsavedOrActivePageState(doc: Document): boolean {
+export function hasUnsavedOrActivePageState(
+  doc: Document,
+  initialValues?: WeakMap<Element, string>,
+): boolean {
   if (doc.querySelector('[data-prevent-auto-reload="true"]')) {
     return true;
   }
@@ -49,13 +52,15 @@ export function hasUnsavedOrActivePageState(doc: Document): boolean {
   }
   const textareas = doc.querySelectorAll("textarea");
   for (const textarea of textareas) {
-    if (textarea.value !== textarea.defaultValue) return true;
+    const baseline = initialValues?.get(textarea);
+    if (baseline !== undefined && textarea.value !== baseline) return true;
   }
   const inputs = doc.querySelectorAll("input");
   for (const input of inputs) {
     const type = (input.getAttribute("type") || "text").toLowerCase();
     if (NON_TEXT_INPUT_TYPES.has(type)) continue;
-    if (input.value !== input.defaultValue) return true;
+    const baseline = initialValues?.get(input);
+    if (baseline !== undefined && input.value !== baseline) return true;
   }
   return false;
 }
