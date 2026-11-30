@@ -39,6 +39,10 @@ vi.mock("../components/WalkUpRedirect", () => ({
   default: ({ id }: { id: string }) => <div data-walkup-redirect={id} />,
 }));
 
+vi.mock("../components/PickupPage", () => ({
+  default: ({ token }: { token: string }) => <div data-pickup-token={token} />,
+}));
+
 const modules = import.meta.glob("../convex/**/*.ts");
 const sysAdmin = { subject: "admin", email: "admin@example.com", emailVerified: true };
 const organizer = { subject: "org", email: "org@example.com", emailVerified: true };
@@ -76,6 +80,10 @@ test("events.getBySlugForAdmin enforces event-admin authorization", async () => 
     name: "SF Hackathon",
     slug: "sf-hackathon",
     identity: "email",
+    claimMode: "one",
+    codeTypes: [],
+    codeTypeValues: undefined,
+    soldOut: true,
   });
 
   expect(
@@ -91,6 +99,10 @@ test("events.getBySlugForAdmin enforces event-admin authorization", async () => 
     name: "SF Hackathon",
     slug: "sf-hackathon",
     identity: "email",
+    claimMode: "one",
+    codeTypes: [],
+    codeTypeValues: undefined,
+    soldOut: true,
   });
 
   await expect(
@@ -188,4 +200,13 @@ test("proxy.ts protects /wu and /wu/<slug> without intercepting public /wu-* eve
   expect(isAdminRoute(req("/wu/sf-hackathon"))).toBe(true);
   expect(isAdminRoute(req("/wu-meetup"))).toBe(false);
   expect(isAdminRoute(req("/wu-meetup/qr"))).toBe(false);
+  expect(isAdminRoute(req("/pickup/abc123"))).toBe(false);
+});
+
+test("/pickup/[token] renders PickupPage with the route token", async () => {
+  const { default: CodePickupPage } = await import("../app/pickup/[token]/page");
+  const html = renderToStaticMarkup(
+    await CodePickupPage({ params: Promise.resolve({ token: "tok_abc123" }) }),
+  );
+  expect(html).toContain('data-pickup-token="tok_abc123"');
 });

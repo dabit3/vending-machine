@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, UserPlus } from "lucide-react";
+import { ArrowLeft, Mail, Pencil, Send, UserPlus } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import { blockKey } from "@/convex/blockValues";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -20,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { identityLabels, normalizeIdentityKey } from "@/lib/attendee-identity";
+import { formatBlockValue } from "@/lib/block-value";
 import {
   CLAIM_LIMIT,
   CLAIM_WINDOW_DAYS,
@@ -31,17 +34,36 @@ function subscribeNoop() {
   return () => {};
 }
 
+type DispensedSummary = {
+  email: string;
+  pickupToken: string;
+  emailedTo?: string;
+  alreadyClaimed: boolean;
+  codeCount: number;
+};
+
+type PendingDispense = {
+  email: string;
+  codeType?: string;
+};
+
 export default function WalkUpClaim({ slug }: { slug: string }) {
   const event = useQuery(api.events.getBySlugForAdmin, { slug });
-  const addEmails = useMutation(api.emails.add);
+  const walkUpDispense = useMutation(api.claims.walkUpDispense);
 
   const [email, setEmail] = useState("");
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingDispense | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showQr, setShowQr] = useState(false);
-  const [lastAdded, setLastAdded] = useState("");
+  const [lastDispensed, setLastDispensed] = useState<DispensedSummary | null>(
+    null,
+  );
   const emailRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
   const addAnotherRef = useRef<HTMLButtonElement>(null);
   const wasShowingQr = useRef(false);
+  const wasConfirming = useRef(false);
   const origin = useSyncExternalStore(
     subscribeNoop,
     () => window.location.origin,
@@ -51,11 +73,14 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   useEffect(() => {
     if (showQr) {
       addAnotherRef.current?.focus({ preventScroll: true });
-    } else if (wasShowingQr.current) {
+    } else if (pending) {
+      confirmRef.current?.focus({ preventScroll: true });
+    } else if (wasShowingQr.current || wasConfirming.current) {
       emailRef.current?.focus({ preventScroll: true });
     }
     wasShowingQr.current = showQr;
-  }, [showQr]);
+    wasConfirming.current = pending !== null;
+  }, [showQr, pending]);
 
   if (event === undefined) {
     return (
@@ -75,59 +100,98 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   }
 
   const eventId = event._id;
-  const claimUrl = origin ? `${origin}/${event.slug}` : "";
   const identity = event.identity;
   const byHandle = identity === "x";
   const labels = identityLabels(identity);
+  const selectableTypes =
+    event.claimMode === "one" && event.codeTypes.length > 1
+      ? event.codeTypes
+      : [];
+  const activeCodeType =
+    selectableTypes.length > 0
+      ? selectedType && selectableTypes.includes(selectedType)
+        ? selectedType
+        : selectableTypes[0]
+      : undefined;
+  const pickupUrl =
+    origin && lastDispensed
+      ? `${origin}/pickup/${lastDispensed.pickupToken}`
+      : "";
 
-  async function handleAdd(e: React.FormEvent) {
+  function handleReview(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = normalizeIdentityKey(identity, email);
     if (!trimmed) {
       toast.error(`Enter a valid ${labels.addressNoun}`);
       return;
     }
+    setPending({ email: trimmed, codeType: activeCodeType });
+  }
+
+  async function handleConfirm() {
+    if (!pending) return;
     setSubmitting(true);
     try {
-      const { added, skipped, blacklisted, cooldownEligibleAt } =
-        await addEmails({
-          eventId,
-          emails: [trimmed],
-          walkUp: true,
-        });
-      if (blacklisted > 0) {
-        toast.error(`${trimmed} is blacklisted`, {
-          description: `This ${labels.noun} is on the app-wide blacklist and cannot claim a code.`,
-        });
+      const result = await walkUpDispense({
+        eventId,
+        email: pending.email,
+        codeType: pending.codeType || undefined,
+      });
+      if (!result.ok) {
+        if (result.reason === "blacklisted") {
+          toast.error(`${result.email} is blacklisted`, {
+            description: `This ${labels.noun} is on the app-wide blacklist and cannot claim a code.`,
+          });
+        } else if (result.reason === "blocked") {
+          toast.error(`${result.email} is blocked`, {
+            description: `This ${labels.noun} is blocked from claiming a code for this event.`,
+          });
+        } else if (result.reason === "cooldown") {
+          toast.warning(
+            `${result.email} already claimed at ${CLAIM_LIMIT} events in the past ${CLAIM_WINDOW_DAYS} days`,
+            {
+              description: `${result.added ? "They are on the list, but their" : "Their"} limit lifts on ${formatClaimDate(result.cooldownEligibleAt)} and they already have credits from those claims. To let them claim here anyway, use Allow claim under Waiting to claim again on the manage event page.`,
+              duration: 10000,
+            },
+          );
+        } else {
+          toast.error(result.error);
+        }
+        setPending(null);
         return;
       }
-      if (cooldownEligibleAt !== undefined) {
-        toast.warning(
-          `${trimmed} already claimed at ${CLAIM_LIMIT} events in the past ${CLAIM_WINDOW_DAYS} days`,
-          {
-            description: `${added > 0 ? "They are on the list, but their" : "Their"} limit lifts on ${formatClaimDate(cooldownEligibleAt)} and they already have credits from those claims. To let them claim here anyway, use Allow claim under Waiting to claim again on the manage event page.`,
-            duration: 10000,
-          },
-        );
-        return;
-      }
-      if (added === 0 && skipped > 0) {
-        toast.info(`${trimmed} is already on the list`, {
-          description: "They can scan the code and claim right away.",
+
+      if (result.alreadyClaimed) {
+        toast.info(`${result.email} already claimed a code`, {
+          description: "They can scan the QR code to view it again.",
         });
+      } else if (result.emailedTo) {
+        toast.success(`Code emailed to ${result.emailedTo}`);
       } else {
-        toast.success(`${trimmed} can now claim a code`);
+        toast.success(`Code dispensed for ${result.email}`);
       }
-      setLastAdded(trimmed);
+      setLastDispensed({
+        email: result.email,
+        pickupToken: result.pickupToken,
+        emailedTo: result.emailedTo,
+        alreadyClaimed: result.alreadyClaimed,
+        codeCount: result.codes.length,
+      });
       setEmail("");
+      setPending(null);
       setShowQr(true);
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : `Failed to add ${labels.noun}`,
+        err instanceof Error ? err.message : `Failed to dispense code`,
       );
     } finally {
       setSubmitting(false);
     }
+  }
+
+  function resetToForm() {
+    setShowQr(false);
+    setPending(null);
   }
 
   return (
@@ -164,49 +228,188 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                 Walk-up claim
               </span>
               <CardTitle className="font-heading text-2xl font-semibold tracking-[-0.02em]">
-                Add an attendee
+                {pending ? "Confirm recipient" : "Dispense a code"}
               </CardTitle>
               <CardDescription className="text-sm leading-relaxed">
-                Enter the attendee&apos;s {labels.addressNoun} to make them
-                eligible, then flip to the QR code so they can scan and claim.
-                {byHandle ? " They sign in with X to claim." : ""}
+                {pending
+                  ? byHandle
+                    ? "Double-check the handle — confirming dispenses a real code right away."
+                    : "Double-check the spelling — confirming dispenses a real credit code and emails it immediately."
+                  : byHandle
+                    ? "Enter the attendee's X handle to dispense a code and show a one-time QR pickup page."
+                    : "Enter the attendee's email address to dispense and email their code right away, plus show a one-time QR pickup page."}
               </CardDescription>
             </CardHeader>
             <CardContent className="py-(--card-spacing)">
-              <form onSubmit={handleAdd} className="flex flex-col gap-4">
-                <Input
-                  ref={emailRef}
-                  type={byHandle ? "text" : "email"}
-                  required
-                  aria-label={`Attendee ${labels.noun}`}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={labels.inputPlaceholder}
-                  className="h-12"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                />
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="w-full"
-                  disabled={submitting || !email.trim()}
-                  aria-busy={submitting}
+              {event.soldOut ? (
+                <Alert className="mb-4">
+                  <AlertDescription>
+                    No open codes remain in this event. Attendees who already
+                    claimed can still get a fresh pickup QR.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
+              {pending ? (
+                <div
+                  className="flex flex-col gap-4"
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && !submitting) {
+                      e.preventDefault();
+                      setPending(null);
+                    }
+                  }}
                 >
-                  {submitting ? (
-                    <>
-                      <Spinner data-icon="inline-start" />
-                      Adding...
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus data-icon="inline-start" />
-                      Add &amp; show QR code
-                    </>
-                  )}
-                </Button>
-              </form>
+                  <div className="rounded-lg border border-border bg-muted/40 px-4 py-3">
+                    <div className="text-xs text-muted-foreground">
+                      {byHandle ? "X handle" : "Email address"}
+                    </div>
+                    <div className="mt-1 font-mono text-base font-medium break-all">
+                      {pending.email}
+                    </div>
+                    {pending.codeType ? (
+                      <div className="mt-2 text-xs text-muted-foreground">
+                        Code set:{" "}
+                        <span className="font-medium text-foreground">
+                          {pending.codeType}
+                        </span>
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      ref={confirmRef}
+                      type="button"
+                      size="lg"
+                      className="w-full"
+                      disabled={submitting}
+                      aria-busy={submitting}
+                      onClick={handleConfirm}
+                    >
+                      {submitting ? (
+                        <>
+                          <Spinner data-icon="inline-start" />
+                          {byHandle ? "Dispensing..." : "Sending..."}
+                        </>
+                      ) : (
+                        <>
+                          <Send data-icon="inline-start" />
+                          {byHandle
+                            ? "Confirm & dispense code"
+                            : "Confirm & send code"}
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="lg"
+                      className="w-full"
+                      disabled={submitting}
+                      onClick={() => setPending(null)}
+                    >
+                      <Pencil data-icon="inline-start" />
+                      Edit {labels.noun}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleReview} className="flex flex-col gap-4">
+                  <Input
+                    ref={emailRef}
+                    type={byHandle ? "text" : "email"}
+                    required
+                    aria-label={`Attendee ${labels.noun}`}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={labels.inputPlaceholder}
+                    className="h-12"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                  />
+                  {selectableTypes.length > 0 ? (
+                    <div className="flex flex-col gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Code set
+                      </span>
+                      <div
+                        role="radiogroup"
+                        aria-label="Code set"
+                        className="grid grid-cols-1 gap-2"
+                      >
+                        {selectableTypes.map((typeKey, index) => {
+                          const selected = activeCodeType === typeKey;
+                          const rawValue =
+                            event.codeTypeValues?.[blockKey(typeKey)];
+                          const valueLabel = rawValue
+                            ? formatBlockValue(rawValue)
+                            : undefined;
+                          return (
+                            <button
+                              key={typeKey || "__unnamed__"}
+                              type="button"
+                              role="radio"
+                              aria-checked={selected}
+                              tabIndex={selected ? 0 : -1}
+                              onClick={() => setSelectedType(typeKey)}
+                              onKeyDown={(e) => {
+                                let nextIndex: number | null = null;
+                                if (
+                                  e.key === "ArrowDown" ||
+                                  e.key === "ArrowRight"
+                                ) {
+                                  nextIndex =
+                                    (index + 1) % selectableTypes.length;
+                                } else if (
+                                  e.key === "ArrowUp" ||
+                                  e.key === "ArrowLeft"
+                                ) {
+                                  nextIndex =
+                                    (index - 1 + selectableTypes.length) %
+                                    selectableTypes.length;
+                                }
+                                if (nextIndex === null) return;
+                                e.preventDefault();
+                                setSelectedType(selectableTypes[nextIndex]);
+                                const radios =
+                                  e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                                    '[role="radio"]',
+                                  );
+                                radios?.[nextIndex]?.focus();
+                              }}
+                              className={cn(
+                                "flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-left text-sm transition-colors",
+                                selected
+                                  ? "border-foreground bg-muted/60 font-medium text-foreground"
+                                  : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
+                              )}
+                            >
+                              <span className="truncate">
+                                {typeKey || "General"}
+                              </span>
+                              {valueLabel ? (
+                                <span className="ml-2 shrink-0 text-xs text-muted-foreground">
+                                  {valueLabel}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : null}
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={!email.trim()}
+                  >
+                    <UserPlus data-icon="inline-start" />
+                    Continue
+                  </Button>
+                </form>
+              )}
             </CardContent>
           </Card>
 
@@ -216,45 +419,55 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
           >
             <CardHeader className="gap-2 pt-(--card-spacing)">
               <span className="eyebrow text-muted-foreground">
-                Scan to claim
+                Scan to pick up
               </span>
               <CardTitle className="font-heading text-2xl font-semibold tracking-[-0.02em] text-balance">
                 {event.name}
               </CardTitle>
-              {lastAdded ? (
-                <CardDescription className="text-xs">
-                  {lastAdded} is on the list
+              {lastDispensed ? (
+                <CardDescription className="text-xs leading-relaxed">
+                  {lastDispensed.alreadyClaimed
+                    ? `${lastDispensed.email} already claimed ${lastDispensed.codeCount === 1 ? "a code" : "codes"}. Scan to view it on their phone.`
+                    : lastDispensed.emailedTo
+                      ? `Emailed to ${lastDispensed.emailedTo}. Scan for instant pickup on their phone.`
+                      : `Code dispensed for ${lastDispensed.email}. Scan for instant pickup on their phone.`}
                 </CardDescription>
               ) : null}
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-5 py-(--card-spacing)">
               <div className="rounded-lg border border-border bg-background p-4 text-foreground">
-                {claimUrl ? (
+                {pickupUrl ? (
                   <QRCodeSVG
-                    value={claimUrl}
+                    value={pickupUrl}
                     size={208}
                     marginSize={0}
                     fgColor="currentColor"
                     bgColor="transparent"
-                    aria-label={`QR code linking to ${claimUrl}`}
+                    aria-label="One-time QR code for attendee pickup"
                   />
                 ) : (
                   <Skeleton className="size-[208px]" />
                 )}
               </div>
-              <span className="max-w-full truncate text-xs text-muted-foreground">
-                {claimUrl ? claimUrl.replace(/^https?:\/\//, "") : "\u00A0"}
-              </span>
+              <div className="flex flex-col items-center gap-1 text-center text-xs text-muted-foreground">
+                <span>One-time pickup link · no sign-in required</span>
+                {lastDispensed?.emailedTo ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="size-3.5 shrink-0" aria-hidden />
+                    Copy sent to {lastDispensed.emailedTo}
+                  </span>
+                ) : null}
+              </div>
               <Button
                 ref={addAnotherRef}
                 variant="secondary"
                 size="lg"
                 className="w-full"
-                onClick={() => setShowQr(false)}
+                onClick={resetToForm}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
                     e.preventDefault();
-                    setShowQr(false);
+                    resetToForm();
                   }
                 }}
               >

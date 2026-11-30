@@ -294,4 +294,18 @@ export default defineSchema({
     subjectEmail: v.optional(v.string()),
     details: v.optional(v.string()),
   }).index("by_event", ["eventId"]),
+
+  // One-time tokens issued by walk-up claims so the attendee can scan a QR
+  // code on their phone and view their dispensed code(s) without signing in.
+  pickupTokens: defineTable({
+    token: v.string(),
+    eventId: v.id("events"),
+    email: v.string(),
+    expiresAt: v.number(),
+    consumedAt: v.optional(v.number()),
+    createdBy: v.optional(v.string()),
+  })
+    .index("by_token", ["token"])
+    .index("by_event", ["eventId"])
+    .index("by_event_email", ["eventId", "email"]),
 });
