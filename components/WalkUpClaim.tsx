@@ -195,7 +195,12 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-6">
+    <div
+      className="mx-auto flex w-full max-w-md flex-col gap-6"
+      data-prevent-auto-reload={
+        pending || showQr || submitting ? "true" : undefined
+      }
+    >
       <div>
         <Button
           variant="ghost"
