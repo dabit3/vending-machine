@@ -309,6 +309,37 @@ test("listCooldowns caps page size at COOLDOWN_PAGE_SIZE and tolerates duplicate
   expect(secondPage.page).toMatchObject([
     { email: `u${COOLDOWN_PAGE_SIZE + 2}@example.com`, recent: 2, waived: false },
   ]);
+
+  // Removing a duplicate-granted event organizer or system admin revokes all
+  // duplicate rows at once, while still refusing to remove the last distinct admin.
+  const [orgRow] = await t.run((ctx) =>
+    ctx.db
+      .query("eventAdmins")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", eventC).eq("email", orgIdentity.email)
+      )
+      .collect()
+  );
+  await admin.mutation(api.eventAdmins.remove, { id: orgRow._id });
+  expect(await org.query(api.events.getBySlug, { slug: "c" })).toMatchObject({
+    _id: eventC,
+    viewerIsAdmin: false,
+  });
+
+  const [onlyAdminRow] = await t.run((ctx) =>
+    ctx.db
+      .query("admins")
+      .withIndex("by_email", (q) => q.eq("email", adminIdentity.email))
+      .collect()
+  );
+  await expect(
+    admin.mutation(api.admins.remove, { id: onlyAdminRow._id })
+  ).rejects.toThrow(/Cannot remove the last admin/);
+
+  await admin.mutation(api.admins.add, { email: "second@example.com" });
+  await admin.mutation(api.admins.remove, { id: onlyAdminRow._id });
+  expect(await admin.query(api.admins.isAdmin)).toBe(false);
+
   expect(eventA).toBeTruthy();
   expect(eventB).toBeTruthy();
 });

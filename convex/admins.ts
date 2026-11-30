@@ -111,7 +111,7 @@ export const add = mutation({
     const existing = await ctx.db
       .query("admins")
       .withIndex("by_email", (q) => q.eq("email", email))
-      .unique();
+      .first();
     if (existing) throw new Error(`${email} is already an admin`);
     await ctx.db.insert("admins", { email });
   },
@@ -140,7 +140,7 @@ export const addMany = mutation({
       const existing = await ctx.db
         .query("admins")
         .withIndex("by_email", (q) => q.eq("email", email))
-        .unique();
+        .first();
       if (existing) {
         skipped++;
         continue;
@@ -159,11 +159,13 @@ export const remove = mutation({
     const admin = await ctx.db.get(args.id);
     if (!admin) return;
     const admins = await ctx.db.query("admins").collect();
-    if (admins.length === 1) {
+    const distinctEmails = new Set(admins.map((a) => a.email));
+    if (distinctEmails.size === 1) {
       throw new Error(
         "Cannot remove the last admin. Add another system admin first"
       );
     }
-    await ctx.db.delete(args.id);
+    const matching = admins.filter((a) => a.email === admin.email);
+    await Promise.all(matching.map((row) => ctx.db.delete(row._id)));
   },
 });
