@@ -176,7 +176,10 @@ export default function PickupPage({ token }: { token: string }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <SiteHeader width="card" showSignIn={false} />
-      <main className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col justify-center px-4 py-10 sm:max-w-[31rem] sm:px-6">
+      <main
+        id="main-content"
+        className="mx-auto flex w-full max-w-[30rem] flex-1 flex-col justify-center px-4 py-10 sm:max-w-[31rem] sm:px-6"
+      >
         {result === null ? (
           <Skeleton className="h-96 rounded-xl" />
         ) : !result.ok ? (
