@@ -397,6 +397,62 @@ export const listManaged = query({
   },
 });
 
+const LATEST_MANAGED_COUNT = 3;
+const LATEST_MANAGED_SCAN_LIMIT = 500;
+
+// Latest unstarred, unarchived events the viewer has admin access to, for the
+// home page. Global admins see the latest across all events; event admins only
+// theirs. Ordered newest-created first, matching `listManaged`.
+export const latestManaged = query({
+  args: {},
+  handler: async (ctx) => {
+    const { email, isAdmin } = await adminEmailStatus(ctx);
+    if (!isAdmin && !email) return [];
+    let events: Doc<"events">[] = [];
+    if (isAdmin) {
+      const starred = await favoriteEventIds(ctx);
+      let scanned = 0;
+      for await (const event of ctx.db.query("events").order("desc")) {
+        scanned++;
+        if (event.archivedAt === undefined && !starred.has(event._id)) {
+          events.push(event);
+          if (events.length >= LATEST_MANAGED_COUNT) break;
+        }
+        if (scanned >= LATEST_MANAGED_SCAN_LIMIT) break;
+      }
+    } else if (email) {
+      const memberships = await ctx.db
+        .query("eventAdmins")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .take(MINE_ROWS);
+      if (memberships.length === 0) return [];
+      const uniqueIds = [...new Set(memberships.map((m) => m.eventId))];
+      const [loaded, starred] = await Promise.all([
+        Promise.all(uniqueIds.map((id) => ctx.db.get(id))),
+        favoriteEventIds(ctx),
+      ]);
+      events = loaded
+        .filter(
+          (event): event is Doc<"events"> =>
+            event !== null &&
+            event.archivedAt === undefined &&
+            !starred.has(event._id)
+        )
+        .sort((a, b) => b._creationTime - a._creationTime)
+        .slice(0, LATEST_MANAGED_COUNT);
+    }
+    return events.map((event) => ({
+      _id: event._id,
+      _creationTime: event._creationTime,
+      name: event.name,
+      slug: event.slug,
+      description: event.description,
+      eventDate: event.eventDate,
+      eventEndDate: event.eventEndDate,
+    }));
+  },
+});
+
 const MAX_DASHBOARD_STATS_EVENTS = 5;
 
 // Stock, queue, and Stripe redemption counts for a batch of managed events,

@@ -18,9 +18,12 @@ interface StarredItem extends Omit<MineItem, "claimed" | "favorite"> {
   manages: boolean;
 }
 
+type ManagedItem = Omit<StarredItem, "manages">;
+
 const state = vi.hoisted(() => ({
   mine: [] as MineItem[] | null | undefined,
   starred: [] as StarredItem[] | undefined,
+  latestManaged: [] as ManagedItem[] | undefined,
   authenticated: true,
   authLoading: false,
   // Convex lags Clerk: it reports signed-out while validating a fresh token.
@@ -34,7 +37,10 @@ vi.mock("convex/react", () => ({
   }),
   useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
     if (args === "skip") return undefined;
-    return getFunctionName(ref) === "favorites:mine" ? state.starred : state.mine;
+    const name = getFunctionName(ref);
+    if (name === "favorites:mine") return state.starred;
+    if (name === "events:latestManaged") return state.latestManaged;
+    return state.mine;
   },
   useMutation: () => Object.assign(vi.fn(), { withOptimisticUpdate: () => vi.fn() }),
 }));
@@ -53,6 +59,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-09-07T12:00:00Z"));
   Object.assign(state, {
     starred: [],
+    latestManaged: [],
     mine: [
       { _id: "today", name: "Today's event", slug: "today", eventDate: "2026-09-07", claimed: true },
       { _id: "upcoming", name: "Upcoming event", slug: "upcoming", eventDate: "2026-09-10", claimed: false },
@@ -169,4 +176,65 @@ test("an admin with only starred events sees them instead of the empty state", (
   expect(html).toContain("Event I run");
   expect(html).not.toContain("No events yet");
   expect(html).not.toContain("Your events</h2>");
+  expect(html).not.toContain("Latest events you manage");
+});
+
+test("latest managed events render below Starred and above Your events, linking to the manage page", () => {
+  state.starred = [
+    { _id: "star-run", name: "Pinned admin event", slug: "star-run", eventDate: "2026-09-09", manages: true },
+  ];
+  state.latestManaged = [
+    { _id: "star-run", name: "Pinned admin event", slug: "star-run", eventDate: "2026-09-09" },
+    { _id: "m3", name: "Newest managed", slug: "m3", eventDate: "2026-09-12" },
+    { _id: "m2", name: "Second managed", slug: "m2", eventDate: "2026-09-11" },
+    { _id: "m1", name: "Third managed", slug: "m1", eventDate: "2026-07-01" },
+  ];
+  const html = renderToStaticMarkup(<Home />);
+  expect(html).toMatch(/<h2\b[^>]*>Latest events you manage<\/h2>/);
+  expect(html).toContain('href="/admin"');
+  const order = [
+    "Starred</h2>",
+    "Pinned admin event",
+    "Latest events you manage</h2>",
+    "Newest managed",
+    "Second managed",
+    "Third managed",
+    "Your events</h2>",
+    "Upcoming event",
+  ];
+  const at = order.map((text) => html.indexOf(text));
+  expect(at).toEqual([...at].sort((a, b) => a - b));
+  expect(at[0]).toBeGreaterThan(-1);
+  // Starred event is not duplicated in Latest events you manage.
+  expect(html.split("Pinned admin event</span>").length - 1).toBe(1);
+  expect(html).toContain('href="/admin/events/m3"');
+  expect(html).toContain('href="/admin/events/m2"');
+  expect(html).toContain('href="/admin/events/m1"');
+  expect(html).toContain('aria-pressed="false" aria-label="Star Newest managed"');
+});
+
+test("an admin with only managed events sees them instead of the empty state", () => {
+  state.mine = [];
+  state.latestManaged = [
+    { _id: "m1", name: "Admin workshop", slug: "admin-workshop", eventDate: "2026-09-12" },
+  ];
+  const html = renderToStaticMarkup(<Home />);
+  expect(html).toMatch(/<h2\b[^>]*>Latest events you manage<\/h2>/);
+  expect(html).toContain("Admin workshop");
+  expect(html).toContain('href="/admin/events/m1"');
+  expect(html).not.toContain("No events yet");
+  expect(html).not.toContain("Starred</h2>");
+  expect(html).not.toContain("Your events</h2>");
+});
+
+test("non-admins do not see the Latest events you manage section", () => {
+  state.latestManaged = [];
+  const html = renderToStaticMarkup(<Home />);
+  expect(html).not.toContain("Latest events you manage");
+  expect(html).not.toContain("All admin events");
+});
+
+test("loading placeholder stays visible while latestManaged is pending", () => {
+  state.latestManaged = undefined;
+  expect(renderToStaticMarkup(<Home />)).toContain('aria-label="Loading your events"');
 });

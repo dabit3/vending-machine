@@ -60,6 +60,8 @@ interface StarredItem {
   manages: boolean;
 }
 
+type ManagedItem = Omit<StarredItem, "manages">;
+
 const RECENT_EVENT_COUNT = 3;
 
 // Events are never listed publicly: attendees arrive through the claim URL or
@@ -69,6 +71,10 @@ export default function Home() {
   const { authReady, signedIn, canQuery } = useViewerAuth();
   const mine = useQuery(api.events.mine, canQuery ? {} : "skip");
   const starred = useQuery(api.favorites.mine, canQuery ? {} : "skip");
+  const latestManaged = useQuery(
+    api.events.latestManaged,
+    canQuery ? {} : "skip",
+  );
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -166,6 +172,7 @@ export default function Home() {
             <YourEvents
               events={signedIn ? mine : undefined}
               starred={signedIn ? starred : undefined}
+              managed={signedIn ? latestManaged : undefined}
             />
           ) : (
             <div className="relative w-[300px] max-w-full rounded-2xl bg-card p-6 text-center shadow-(--shadow-card) ring-1 ring-foreground/10">
@@ -196,13 +203,19 @@ export default function Home() {
 function YourEvents({
   events,
   starred,
+  managed,
 }: {
   events: EventItem[] | null | undefined;
   // Starred events the viewer manages or attends, pinned above the list.
   starred: StarredItem[] | undefined;
+  // Latest unstarred events the viewer has admin access to.
+  managed: ManagedItem[] | undefined;
 }) {
   const [showAll, setShowAll] = useState(false);
-  if (events === undefined || (events !== null && starred === undefined)) {
+  if (
+    events === undefined ||
+    (events !== null && (starred === undefined || managed === undefined))
+  ) {
     return (
       <div
         className="relative grid w-full max-w-md gap-3"
@@ -226,7 +239,10 @@ function YourEvents({
   }
   const pinned = newestEventsFirst(starred ?? []);
   const pinnedIds = new Set(pinned.map((event) => event._id));
-  if (events.length === 0 && pinned.length === 0) {
+  const managedEvents = (managed ?? []).filter(
+    (event) => !pinnedIds.has(event._id),
+  );
+  if (events.length === 0 && pinned.length === 0 && managedEvents.length === 0) {
     return (
       <Empty className="relative w-full max-w-md border border-dashed border-border-strong bg-background/60 py-14">
         <EmptyHeader>
@@ -257,7 +273,12 @@ function YourEvents({
           <h2 className="px-1 text-sm font-medium text-muted-foreground">
             Starred
           </h2>
-          <ul className={cn("grid min-w-0 gap-3", sorted.length > 0 && "mb-3")}>
+          <ul
+            className={cn(
+              "grid min-w-0 gap-3",
+              (managedEvents.length > 0 || sorted.length > 0) && "mb-3",
+            )}
+          >
             {pinned.map((event, index) => (
               <EventCard
                 key={event._id}
@@ -278,32 +299,66 @@ function YourEvents({
           </ul>
         </>
       ) : null}
-      {sorted.length > 0 ? (
-        <h2 className="px-1 text-sm font-medium text-muted-foreground">
-          Your events
-        </h2>
+      {managedEvents.length > 0 ? (
+        <>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Latest events you manage
+            </h2>
+            <Link
+              href="/admin"
+              className="rounded-sm text-xs font-medium text-muted-dim transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            >
+              All admin events
+            </Link>
+          </div>
+          <ul
+            className={cn("grid min-w-0 gap-3", sorted.length > 0 && "mb-3")}
+          >
+            {managedEvents.map((event, index) => (
+              <EventCard
+                key={event._id}
+                event={{
+                  ...event,
+                  favorite: false,
+                  claimed: false,
+                }}
+                href={`/admin/events/${event._id}`}
+                manages
+                index={index}
+              />
+            ))}
+          </ul>
+        </>
       ) : null}
-      <ul id="your-events" className="grid min-w-0 gap-3">
-        {shown.map((event, index) => (
-          <EventCard
-            key={event._id}
-            event={event}
-            href={`/${event.slug}`}
-            index={index}
-          />
-        ))}
-      </ul>
-      {hasMore ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          className="justify-self-center text-muted-foreground"
-          aria-controls="your-events"
-          aria-expanded={showAll}
-          onClick={() => setShowAll((v) => !v)}
-        >
-          {showAll ? "Show fewer" : `View all ${sorted.length} events`}
-        </Button>
+      {sorted.length > 0 ? (
+        <>
+          <h2 className="px-1 text-sm font-medium text-muted-foreground">
+            Your events
+          </h2>
+          <ul id="your-events" className="grid min-w-0 gap-3">
+            {shown.map((event, index) => (
+              <EventCard
+                key={event._id}
+                event={event}
+                href={`/${event.slug}`}
+                index={index}
+              />
+            ))}
+          </ul>
+          {hasMore ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-self-center text-muted-foreground"
+              aria-controls="your-events"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((v) => !v)}
+            >
+              {showAll ? "Show fewer" : `View all ${sorted.length} events`}
+            </Button>
+          ) : null}
+        </>
       ) : null}
     </div>
   );

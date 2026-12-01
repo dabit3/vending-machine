@@ -55,6 +55,14 @@ export default function FavoriteButton({
           starred.filter((event) => event._id !== args.eventId),
         );
       }
+      const latestManaged = store.getQuery(api.events.latestManaged, {});
+      if (latestManaged && args.favorite) {
+        store.setQuery(
+          api.events.latestManaged,
+          {},
+          latestManaged.filter((event) => event._id !== args.eventId),
+        );
+      }
     },
   );
   return (
