@@ -111,3 +111,46 @@ test("canManageEvent checks per-event access without throwing on unauthorized or
     await globalAdmin.query(api.admins.canManageEvent, { eventId: eventB }),
   ).toEqual({ allowed: true, invalidId: false });
 });
+
+test("canManageEventBySlug checks per-event access without throwing or leaking unknown slugs", async () => {
+  const t = convexTest(schema, modules);
+  await t.run(async (ctx) => {
+    const eventA = await ctx.db.insert("events", { name: "Event A", slug: "event-a" });
+    await ctx.db.insert("events", { name: "Event B", slug: "event-b" });
+    await ctx.db.insert("admins", { email: "global@example.com" });
+    await ctx.db.insert("eventAdmins", { eventId: eventA, email: identity.email });
+  });
+
+  // Unauthenticated callers get allowed: false without throwing or distinguishing missing slugs.
+  expect(
+    await t.query(api.admins.canManageEventBySlug, { slug: "event-a" }),
+  ).toEqual({ allowed: false, notFound: false });
+  expect(
+    await t.query(api.admins.canManageEventBySlug, { slug: "does-not-exist" }),
+  ).toEqual({ allowed: false, notFound: false });
+
+  // Event-only organizer is allowed on their own event, and denied cleanly on other/missing slugs.
+  const organizer = t.withIdentity(identity);
+  expect(
+    await organizer.query(api.admins.canManageEventBySlug, { slug: "event-a" }),
+  ).toEqual({ allowed: true, notFound: false });
+  expect(
+    await organizer.query(api.admins.canManageEventBySlug, { slug: "event-b" }),
+  ).toEqual({ allowed: false, notFound: false });
+  expect(
+    await organizer.query(api.admins.canManageEventBySlug, { slug: "does-not-exist" }),
+  ).toEqual({ allowed: false, notFound: false });
+
+  // Global admin is allowed on every existing slug and sees notFound: true for missing slugs.
+  const globalAdmin = t.withIdentity({
+    subject: "global-admin",
+    email: "global@example.com",
+    emailVerified: true,
+  });
+  expect(
+    await globalAdmin.query(api.admins.canManageEventBySlug, { slug: "event-b" }),
+  ).toEqual({ allowed: true, notFound: false });
+  expect(
+    await globalAdmin.query(api.admins.canManageEventBySlug, { slug: "does-not-exist" }),
+  ).toEqual({ allowed: false, notFound: true });
+});
