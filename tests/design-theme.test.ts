@@ -55,6 +55,9 @@ test("palette and font changes preserve sizing, weights, spacing, and corner rad
   expect(button).toContain('icon: "size-8"');
   expect(css).not.toContain("@utility frame-rails");
   expect(css).not.toContain("@utility page-title");
+  expect(css).not.toContain("font-size: max(1rem, 1em)");
+  expect(css).toContain("--text-xs: 1rem;");
+  expect(css).toContain("--text-sm: 1rem;");
 });
 
 describe.each([":root", ".dark"])("%s theme contrast", (selector) => {

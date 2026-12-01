@@ -377,7 +377,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={labels.inputPlaceholder}
-                    className="h-16 px-4 text-lg md:text-xl"
+                    className="h-16 px-4 text-xl sm:text-2xl md:text-2xl"
                     autoComplete="off"
                     autoCapitalize="none"
                     spellCheck={false}
