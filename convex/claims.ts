@@ -1495,11 +1495,15 @@ export const redeemWalkUpToken = mutation({
       };
     }
 
-    const all = row.codeType === undefined && dispensesAll(event);
+    const eventDispensesAll = dispensesAll(event);
+    const dispenseAllSets = row.codeType === undefined && eventDispensesAll;
     const claimedRows = await claimedHere(ctx, event, key);
+    const alreadyHasLockedType =
+      row.codeType !== undefined &&
+      claimedRows.some((c) => (c.codeType ?? "") === row.codeType);
     // Never reveal already-claimed codes on an unauthenticated self-claim page.
     if (
-      (claimedRows.length > 0 && !all) ||
+      (claimedRows.length > 0 && (!eventDispensesAll || alreadyHasLockedType)) ||
       (claimedRows.length === 0 && (await canonicalClaimedHere(ctx, event, key)))
     ) {
       return {
@@ -1529,7 +1533,7 @@ export const redeemWalkUpToken = mutation({
 
     const reserved = await reservedFor(ctx, event, key);
     const toDispense: Doc<"codes">[] = [];
-    if (all) {
+    if (dispenseAllSets) {
       const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
       for (const block of openBlocks(event)) {
         if (have.has(block ?? "")) continue;
@@ -1560,8 +1564,12 @@ export const redeemWalkUpToken = mutation({
       }
     } else {
       const requestedType = row.codeType;
+      const reservedMatch =
+        requestedType !== undefined
+          ? reserved.find((c) => (c.codeType ?? "") === requestedType)
+          : reserved[0];
       const available =
-        reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
+        reservedMatch ?? (await nextAvailable(ctx, event, requestedType));
       if (!available) {
         return {
           ok: false as const,

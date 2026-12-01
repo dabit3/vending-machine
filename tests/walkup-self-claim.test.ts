@@ -518,8 +518,8 @@ describe("walk-up one-time self-claim QR tokens", () => {
     // dispenses its locked codeType.
     const switched = await setupEvent({
       codeBlocks: [
-        { codeType: "Pro", value: "20", codes: ["SW-PRO-1"] },
-        { codeType: "Max", value: "100", codes: ["SW-MAX-1"] },
+        { codeType: "Pro", value: "20", codes: ["SW-PRO-1", "SW-PRO-2", "SW-PRO-3"] },
+        { codeType: "Max", value: "100", codes: ["SW-MAX-1", "SW-MAX-2"] },
       ],
     });
     const lockedQr = await switched.t
@@ -529,6 +529,37 @@ describe("walk-up one-time self-claim QR tokens", () => {
         codeType: "Pro",
       });
     if (!lockedQr.ok) throw new Error("expected ok");
+
+    const lockedMaxQr = await switched.t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, {
+        eventId: switched.eventId,
+        codeType: "Max",
+      });
+    if (!lockedMaxQr.ok) throw new Error("expected ok");
+
+    const lockedProForExisting = await switched.t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, {
+        eventId: switched.eventId,
+        codeType: "Pro",
+      });
+    if (!lockedProForExisting.ok) throw new Error("expected ok");
+
+    const duplicateProQr = await switched.t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, {
+        eventId: switched.eventId,
+        codeType: "Pro",
+      });
+    if (!duplicateProQr.ok) throw new Error("expected ok");
+
+    // Claim Max while the event is still in "one" mode.
+    const firstMax = await switched.t.mutation(api.claims.redeemWalkUpToken, {
+      token: lockedMaxQr.token,
+      email: "partial@example.com",
+    });
+    expect(firstMax.ok).toBe(true);
 
     await switched.t.run((ctx) =>
       ctx.db.patch(switched.eventId, { claimMode: "all" }),
@@ -543,7 +574,33 @@ describe("walk-up one-time self-claim QR tokens", () => {
     );
     expect(claimedLocked.ok).toBe(true);
     if (!claimedLocked.ok) throw new Error("expected ok");
-    expect(claimedLocked.codes.map((c) => c.code)).toEqual(["SW-PRO-1"]);
+    expect(claimedLocked.codes).toHaveLength(1);
+    expect(claimedLocked.codes[0].codeType).toBe("Pro");
+    expect(claimedLocked.codes[0].code).toMatch(/^SW-PRO-/);
+
+    // Attendee who already holds Max can still redeem a locked Pro QR once the
+    // event allows one code per set, and gets only Pro.
+    const missingSet = await switched.t.mutation(
+      api.claims.redeemWalkUpToken,
+      {
+        token: lockedProForExisting.token,
+        email: "partial@example.com",
+      },
+    );
+    expect(missingSet.ok).toBe(true);
+    if (!missingSet.ok) throw new Error("expected ok");
+    expect(missingSet.codes).toHaveLength(1);
+    expect(missingSet.codes[0].codeType).toBe("Pro");
+    expect(missingSet.codes[0].code).toMatch(/^SW-PRO-/);
+    expect(missingSet.codes[0].code).not.toBe(claimedLocked.codes[0].code);
+
+    // Redeeming a second locked Pro QR once they already hold Pro is rejected.
+    const dupSet = await switched.t.mutation(api.claims.redeemWalkUpToken, {
+      token: duplicateProQr.token,
+      email: "partial@example.com",
+    });
+    expect(dupSet.ok).toBe(false);
+    if (!dupSet.ok) expect(dupSet.reason).toBe("already_claimed");
   });
 
   test("purges walkUpTokens when event is deleted and reserves the 'claim' slug", async () => {
