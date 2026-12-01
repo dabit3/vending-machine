@@ -21,7 +21,11 @@ import {
   normalizeIdentityKey,
 } from "../lib/attendee-identity";
 import { cleanClaimantName } from "../lib/claimant-name";
-import { CLAIM_WINDOW_DAYS, formatClaimDate } from "../lib/claim-cooldown";
+import {
+  CLAIM_LIMIT,
+  CLAIM_WINDOW_DAYS,
+  formatClaimDate,
+} from "../lib/claim-cooldown";
 import {
   formatAllowedDomains,
   hasAllowedDomains,
@@ -1136,6 +1140,483 @@ export const redeemPickup = mutation({
       email: row.email,
       identity,
       codes,
+    };
+  },
+});
+
+export const WALKUP_TOKEN_TTL_MS = 10 * 60 * 1000;
+
+async function hasOpenStock(
+  ctx: QueryCtx | MutationCtx,
+  event: Doc<"events">,
+  codeType: string | undefined
+): Promise<boolean> {
+  if (dispensesAll(event)) {
+    for (const block of openBlocks(event)) {
+      if (await probeAvailable(ctx, event, block)) return true;
+    }
+    return false;
+  }
+  return (await probeAvailable(ctx, event, codeType)) !== null;
+}
+
+async function canonicalClaimedHere(
+  ctx: QueryCtx | MutationCtx,
+  event: Doc<"events">,
+  key: string
+): Promise<boolean> {
+  const canonical = canonicalIdentityKey(key);
+  const byCanonical = await ctx.db
+    .query("codes")
+    .withIndex("by_event_claimedByCanonical", (q) =>
+      q.eq("eventId", event._id).eq("claimedByCanonical", canonical)
+    )
+    .collect();
+  if (byCanonical.some((c) => c.claimedBy !== key)) {
+    return true;
+  }
+  if (canonical !== key) {
+    const legacyBase = await ctx.db
+      .query("codes")
+      .withIndex("by_event_claimedBy", (q) =>
+        q.eq("eventId", event._id).eq("claimedBy", canonical)
+      )
+      .first();
+    if (legacyBase) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Event-admin action: generates a unique one-time self-claim QR token valid
+// for 10 minutes. Scanning it lets a single walk-up attendee enter their email
+// (or X handle) and receive a code without the admin typing it.
+export const createWalkUpToken = mutation({
+  args: {
+    eventId: v.id("events"),
+    codeType: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const actorEmail = await requireEventAdmin(ctx, args.eventId);
+    const event = await ctx.db.get(args.eventId);
+    if (!event) throw new Error("Event not found");
+
+    const requestedType = dispensesAll(event)
+      ? undefined
+      : args.codeType?.trim() || undefined;
+
+    if (!(await hasOpenStock(ctx, event, requestedType))) {
+      return {
+        ok: false as const,
+        reason: "out_of_stock" as const,
+        error:
+          requestedType !== undefined
+            ? `All "${requestedType}" codes for this event have been claimed.`
+            : "All codes for this event have been claimed.",
+      };
+    }
+
+    const token = generatePickupToken();
+    const expiresAt = Date.now() + WALKUP_TOKEN_TTL_MS;
+    await ctx.db.insert("walkUpTokens", {
+      token,
+      eventId: event._id,
+      codeType: requestedType,
+      expiresAt,
+      createdBy: actorEmail ?? undefined,
+    });
+    return {
+      ok: true as const,
+      token,
+      expiresAt,
+      codeType: requestedType,
+    };
+  },
+});
+
+// Event-admin action: cancels an unused walk-up self-claim QR token early.
+export const revokeWalkUpToken = mutation({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const token = args.token.trim();
+    if (!token) {
+      return { ok: false as const, reason: "not_found" as const };
+    }
+    const row = await ctx.db
+      .query("walkUpTokens")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!row) {
+      return { ok: false as const, reason: "not_found" as const };
+    }
+    await requireEventAdmin(ctx, row.eventId);
+    if (row.consumedAt !== undefined) {
+      return { ok: false as const, reason: "already_used" as const };
+    }
+    if (row.revokedAt === undefined) {
+      await ctx.db.patch(row._id, { revokedAt: Date.now() });
+    }
+    return { ok: true as const };
+  },
+});
+
+// Event-admin live status query for a displayed walk-up self-claim QR so the
+// walk-up screen updates the moment an attendee claims it.
+export const getWalkUpTokenStatus = query({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const token = args.token.trim();
+    if (!token) return null;
+    const row = await ctx.db
+      .query("walkUpTokens")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!row) return null;
+    await requireEventAdmin(ctx, row.eventId);
+    const status =
+      row.revokedAt !== undefined
+        ? ("revoked" as const)
+        : row.consumedAt !== undefined
+          ? ("used" as const)
+          : row.expiresAt <= Date.now()
+            ? ("expired" as const)
+            : ("active" as const);
+    return {
+      status,
+      expiresAt: row.expiresAt,
+      consumedAt: row.consumedAt,
+      claimedBy: row.claimedBy,
+      codeType: row.codeType,
+    };
+  },
+});
+
+// Public read-only query for /claim/[token]. Does not consume the token so
+// link previews, refreshes, and StrictMode mounts never burn a one-time QR.
+export const getWalkUpToken = query({
+  args: { token: v.string() },
+  handler: async (ctx, args) => {
+    const token = args.token.trim();
+    if (!token) {
+      return { status: "invalid" as const };
+    }
+    const row = await ctx.db
+      .query("walkUpTokens")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!row) {
+      return { status: "invalid" as const };
+    }
+    const event = await ctx.db.get(row.eventId);
+    if (!event) {
+      return { status: "invalid" as const };
+    }
+    const identity = eventIdentity(event);
+    if (row.revokedAt !== undefined) {
+      return {
+        status: "revoked" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (row.consumedAt !== undefined) {
+      return {
+        status: "used" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (row.expiresAt <= Date.now()) {
+      return {
+        status: "expired" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (!(await hasOpenStock(ctx, event, row.codeType))) {
+      return {
+        status: "out_of_stock" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    return {
+      status: "ready" as const,
+      eventName: event.name,
+      eventSlug: event.slug,
+      identity,
+      codeType: row.codeType,
+      codeTypeValue:
+        row.codeType !== undefined
+          ? blockValue(event, row.codeType)
+          : undefined,
+      allowedDomains: hasAllowedDomains(event)
+        ? event.allowedDomains
+        : undefined,
+      contactEmail: event.contactEmail,
+      expiresAt: row.expiresAt,
+    };
+  },
+});
+
+// Public one-time claim mutation for /claim/[token]. Validates the attendee's
+// email (or X handle), dispenses their code(s), emails a copy via Resend, and
+// atomically marks the token consumed so the QR can never be reused.
+export const redeemWalkUpToken = mutation({
+  args: {
+    token: v.string(),
+    email: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const token = args.token.trim();
+    if (!token) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const row = await ctx.db
+      .query("walkUpTokens")
+      .withIndex("by_token", (q) => q.eq("token", token))
+      .unique();
+    if (!row) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const event = await ctx.db.get(row.eventId);
+    if (!event) {
+      return { ok: false as const, reason: "invalid" as const };
+    }
+    const identity = eventIdentity(event);
+    if (row.revokedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "revoked" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (row.consumedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "used" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+    if (row.expiresAt <= Date.now()) {
+      return {
+        ok: false as const,
+        reason: "expired" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+      };
+    }
+
+    const key = normalizeIdentityKey(identity, args.email);
+    if (!key) {
+      return {
+        ok: false as const,
+        reason: "invalid_email" as const,
+        error:
+          identity === "x"
+            ? "Enter a valid X handle."
+            : "Enter a valid email address.",
+      };
+    }
+
+    if (
+      hasAllowedDomains(event) &&
+      !matchesAllowedDomain(key, event.allowedDomains)
+    ) {
+      return {
+        ok: false as const,
+        reason: "wrong_domain" as const,
+        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+      };
+    }
+
+    if (await isBlacklisted(ctx, key)) {
+      await recordBlacklistHit(ctx, event._id, key);
+      const pendingFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", event._id).eq("email", key)
+        )
+        .unique();
+      if (pendingFlag) {
+        await ctx.db.delete(pendingFlag._id);
+      }
+      return {
+        ok: false as const,
+        reason: "blacklisted" as const,
+        error:
+          identity === "x"
+            ? "This X handle isn't eligible to claim a code."
+            : "This email address isn't eligible to claim a code.",
+      };
+    }
+
+    const existing = await findParticipantRow(ctx, event, key);
+    if (existing && existing.blockedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "blocked" as const,
+        error:
+          identity === "x"
+            ? "This X handle isn't eligible to claim a code for this event."
+            : "This email address isn't eligible to claim a code for this event.",
+      };
+    }
+
+    const all = dispensesAll(event);
+    const claimedRows = await claimedHere(ctx, event, key);
+    // Never reveal already-claimed codes on an unauthenticated self-claim page.
+    if (
+      (claimedRows.length > 0 && !all) ||
+      (claimedRows.length === 0 && (await canonicalClaimedHere(ctx, event, key)))
+    ) {
+      return {
+        ok: false as const,
+        reason: "already_claimed" as const,
+        eventName: event.name,
+        eventSlug: event.slug,
+        identity,
+        error:
+          identity === "x"
+            ? "A code for this event has already been claimed with this X handle. Sign in to view your codes."
+            : "A code for this event has already been claimed with this email address. Check your email or sign in to view your codes.",
+      };
+    }
+
+    if (claimedRows.length === 0 && !cooldownWaived(existing)) {
+      const cooldown = await claimHistory(ctx, key);
+      if (cooldown.eligibleAt !== undefined) {
+        return {
+          ok: false as const,
+          reason: "cooldown" as const,
+          cooldownEligibleAt: cooldown.eligibleAt,
+          error: `You've already claimed codes at ${CLAIM_LIMIT} events in the past ${CLAIM_WINDOW_DAYS} days. You can claim again on ${formatClaimDate(cooldown.eligibleAt)}.`,
+        };
+      }
+    }
+
+    const reserved = await reservedFor(ctx, event, key);
+    const toDispense: Doc<"codes">[] = [];
+    if (all) {
+      const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
+      for (const block of openBlocks(event)) {
+        if (have.has(block ?? "")) continue;
+        const next = await nextForBlock(ctx, event, block, reserved);
+        if (!next) continue;
+        have.add(next.codeType ?? "");
+        toDispense.push(next);
+      }
+      if (toDispense.length === 0) {
+        if (claimedRows.length > 0) {
+          return {
+            ok: false as const,
+            reason: "already_claimed" as const,
+            eventName: event.name,
+            eventSlug: event.slug,
+            identity,
+            error:
+              identity === "x"
+                ? "All codes for this event have already been claimed with this X handle. Sign in to view your codes."
+                : "All codes for this event have already been claimed with this email address. Check your email or sign in to view your codes.",
+          };
+        }
+        return {
+          ok: false as const,
+          reason: "out_of_stock" as const,
+          error: "All codes for this event have been claimed.",
+        };
+      }
+    } else {
+      const requestedType = row.codeType;
+      const available =
+        reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
+      if (!available) {
+        return {
+          ok: false as const,
+          reason: "out_of_stock" as const,
+          error:
+            requestedType !== undefined
+              ? `All "${requestedType}" codes for this event have been claimed.`
+              : "All codes for this event have been claimed.",
+        };
+      }
+      toDispense.push(available);
+    }
+
+    const now = Date.now();
+    const canonical = canonicalIdentityKey(key);
+    if (!existing) {
+      await ctx.db.insert("emails", {
+        eventId: event._id,
+        email: key,
+        canonicalEmail: canonical,
+      });
+      const staleFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", event._id).eq("email", key)
+        )
+        .unique();
+      if (staleFlag) {
+        await ctx.db.delete(staleFlag._id);
+      }
+    }
+
+    for (const code of toDispense) {
+      await ctx.db.patch(code._id, {
+        claimedBy: key,
+        claimedByCanonical: canonical,
+        claimedAt: now,
+        reservedFor: undefined,
+      });
+    }
+
+    await ctx.db.patch(row._id, {
+      consumedAt: now,
+      claimedBy: key,
+    });
+
+    const dispensedCodes = await Promise.all(
+      toDispense.map((c) => describeCode(ctx, event, c))
+    );
+    const recipientEmail = identity === "email" ? key : null;
+    const emailedTo = await scheduleClaimEmail(
+      ctx,
+      event,
+      recipientEmail,
+      dispensedCodes
+    );
+    await logAudit(ctx, {
+      eventId: event._id,
+      action: "walkup_qr_claim",
+      actorEmail: row.createdBy,
+      subjectEmail: key,
+      details: `Self-claimed ${toDispense.length} walk-up ${toDispense.length === 1 ? "code" : "codes"} via one-time QR${emailedTo ? " and emailed attendee" : ""}`,
+    });
+    return {
+      ok: true as const,
+      eventName: event.name,
+      eventSlug: event.slug,
+      instructions: event.claimInstructions,
+      contactEmail: event.contactEmail,
+      email: key,
+      identity,
+      codes: dispensedCodes,
+      ...(emailedTo ? { emailedTo } : {}),
     };
   },
 });

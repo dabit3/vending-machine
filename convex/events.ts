@@ -45,6 +45,7 @@ import {
 const RESERVED_SLUGS = new Set([
   "admin",
   "api",
+  "claim",
   "get-started",
   "my-codes",
   "pickup",
@@ -1225,6 +1226,7 @@ const EVENT_CHILD_TABLES = [
   "accessRequests",
   "auditLogs",
   "pickupTokens",
+  "walkUpTokens",
 ] as const;
 
 async function purgeEventBatch(

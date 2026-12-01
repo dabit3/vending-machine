@@ -33,7 +33,7 @@ import { codeExpiry } from "@/lib/code-expiry";
 import { formatShareCodeText, shareCode } from "@/lib/share-code";
 import { cn } from "@/lib/utils";
 
-type PickupCode = {
+export type PickupCode = {
   code: string;
   codeType?: string;
   creditAmount?: string;
@@ -41,17 +41,21 @@ type PickupCode = {
   expiresAt?: number;
 };
 
+export type PickupReceiptData = {
+  eventName: string;
+  eventSlug: string;
+  instructions?: string;
+  contactEmail?: string;
+  email: string;
+  identity: "email" | "x";
+  codes: PickupCode[];
+  emailedTo?: string;
+};
+
 type PickupResult =
-  | {
+  | ({
       ok: true;
-      eventName: string;
-      eventSlug: string;
-      instructions?: string;
-      contactEmail?: string;
-      email: string;
-      identity: "email" | "x";
-      codes: PickupCode[];
-    }
+    } & PickupReceiptData)
   | {
       ok: false;
       reason: "invalid" | "used" | "expired";
@@ -241,19 +245,22 @@ export default function PickupPage({ token }: { token: string }) {
   );
 }
 
-function PickupReceipt({
+export function PickupReceipt({
   result,
   copied,
   onCopy,
   onShare,
+  oneTimeHint,
 }: {
-  result: Extract<PickupResult, { ok: true }>;
+  result: PickupReceiptData;
   copied: string | null;
   onCopy: (code: string) => void;
   onShare: (codes: PickupCode[]) => void;
+  oneTimeHint?: string;
 }) {
   const { codes, eventName, instructions, contactEmail, email, identity } =
     result;
+  const emailedAddress = result.emailedTo ?? (identity === "email" ? email : undefined);
   const single = codes.length === 1 ? codes[0] : null;
   const value = single?.creditAmount
     ? codeValueSummary(single.creditAmount, single.terms)
@@ -367,15 +374,15 @@ function PickupReceipt({
         )}
 
         <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-          {identity === "email" ? (
+          {emailedAddress ? (
             <p className="flex items-center gap-2">
               <Mail className="size-3.5 shrink-0" aria-hidden />
-              <span>A copy was also emailed to {email}</span>
+              <span>A copy was also emailed to {emailedAddress}</span>
             </p>
           ) : null}
           <p>
-            One-time pickup link — copy or save your{" "}
-            {single ? "code" : "codes"} before closing this page.
+            {oneTimeHint ??
+              `One-time pickup link — copy or save your ${single ? "code" : "codes"} before closing this page.`}
           </p>
         </div>
 
