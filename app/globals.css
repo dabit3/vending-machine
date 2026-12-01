@@ -140,9 +140,13 @@ button, a, input, select, textarea {
 }
 
 @media (pointer: coarse) {
-  /* Prevent iOS focus zoom without disabling accessible pinch-to-zoom. */
+  /* Prevent iOS focus zoom without disabling accessible pinch-to-zoom.
+     Floor sub-1rem Tailwind text tokens on form controls instead of
+     overriding font-size directly, so larger utilities (text-xl, text-2xl)
+     keep their intended size on touch devices. */
   input, select, textarea {
-    font-size: max(1rem, 1em);
+    --text-xs: 1rem;
+    --text-sm: 1rem;
   }
 }
 
@@ -274,5 +278,10 @@ input:-webkit-autofill:focus {
   }
   html {
     @apply font-sans;
+  }
+  @media (pointer: coarse) {
+    input, select, textarea {
+      font-size: 1rem;
+    }
   }
 }

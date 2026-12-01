@@ -102,6 +102,8 @@ test("WalkUpClaim gates events.getBySlugForAdmin and renders empty states instea
   });
   const allowedHtml = renderToStaticMarkup(<WalkUpClaim slug="sf-hackathon" />);
   expect(allowedHtml).toContain("SF Hackathon");
+  expect(allowedHtml).toContain("text-xl sm:text-2xl md:text-2xl");
+  expect(allowedHtml).not.toContain("md:text-sm");
   expect(
     mocks.useQuery.mock.calls.some(
       ([q, a]) =>
