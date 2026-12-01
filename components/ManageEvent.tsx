@@ -24,6 +24,7 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  ShieldX,
   Ticket,
   Trash2,
   UserMinus,
@@ -34,7 +35,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { useConvex, useMutation, usePaginatedQuery, useQuery } from "convex/react";
+import { useConvex, useConvexAuth, useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
 import * as optimistic from "@/lib/admin-optimistic";
@@ -95,7 +96,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardAction,
@@ -104,7 +105,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import {
   Field,
   FieldDescription,
@@ -144,18 +151,39 @@ import {
 
 export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const convex = useConvex();
-  const event = useQuery(api.events.get, { id });
+  const { isAuthenticated } = useConvexAuth();
+  const eventAccess = useQuery(
+    api.admins.canManageEvent,
+    isAuthenticated ? { eventId: id } : "skip"
+  );
+  const canManage = isAuthenticated && eventAccess?.allowed === true;
+  const event = useQuery(api.events.get, canManage ? { id } : "skip");
   const setClaimMode = useMutation(api.events.setClaimMode).withOptimisticUpdate(optimistic.setClaimModeOptimistic);
-  const emailSummary = useQuery(api.emails.summary, { eventId: id });
-  const flagged = useQuery(api.emails.listFlagged, { eventId: id });
+  const emailSummary = useQuery(
+    api.emails.summary,
+    canManage ? { eventId: id } : "skip"
+  );
+  const flagged = useQuery(
+    api.emails.listFlagged,
+    canManage ? { eventId: id } : "skip"
+  );
   const cooldowns = usePaginatedQuery(
     api.emails.listCooldowns,
-    { eventId: id },
+    canManage ? { eventId: id } : "skip",
     { initialNumItems: COOLDOWN_PAGE_SIZE }
   );
-  const blacklistHits = useQuery(api.blacklist.listHits, { eventId: id });
-  const codeSummary = useQuery(api.codes.summary, { eventId: id });
-  const access = useQuery(api.admins.accessLevel);
+  const blacklistHits = useQuery(
+    api.blacklist.listHits,
+    canManage ? { eventId: id } : "skip"
+  );
+  const codeSummary = useQuery(
+    api.codes.summary,
+    canManage ? { eventId: id } : "skip"
+  );
+  const access = useQuery(
+    api.admins.accessLevel,
+    isAuthenticated ? {} : "skip"
+  );
   const addEmails = useMutation(api.emails.add);
   const removeEmail = useMutation(api.emails.remove).withOptimisticUpdate(optimistic.removeEmailOptimistic);
   const setEmailBlocked = useMutation(api.emails.setBlocked).withOptimisticUpdate(optimistic.setBlockedOptimistic);
@@ -264,11 +292,13 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
 
   const emailsPage = usePaginatedQuery(
     api.emails.listPage,
-    {
-      eventId: id,
-      ...(trimmedEmailSearch ? { search: trimmedEmailSearch } : {}),
-      ...(activeEmailFilter !== "all" ? { filter: activeEmailFilter } : {}),
-    },
+    canManage
+      ? {
+          eventId: id,
+          ...(trimmedEmailSearch ? { search: trimmedEmailSearch } : {}),
+          ...(activeEmailFilter !== "all" ? { filter: activeEmailFilter } : {}),
+        }
+      : "skip",
     {
       initialNumItems: isEmailFiltered
         ? FILTERED_EMAIL_SCAN_SIZE
@@ -277,12 +307,14 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   );
   const codesPage = usePaginatedQuery(
     api.codes.listPage,
-    {
-      eventId: id,
-      ...(blockTypes.length > 1 && listedType !== undefined
-        ? { codeType: listedType }
-        : {}),
-    },
+    canManage
+      ? {
+          eventId: id,
+          ...(blockTypes.length > 1 && listedType !== undefined
+            ? { codeType: listedType }
+            : {}),
+        }
+      : "skip",
     { initialNumItems: LIST_PAGE_SIZE }
   );
 
@@ -334,6 +366,38 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const stripeRedeemedCount = codeSummary?.stripeRedeemed ?? 0;
   const pendingEmailCount = countItems(emailInput);
   const pendingCodeCount = countItems(codeInput);
+
+  if (eventAccess?.invalidId) {
+    return (
+      <Empty className="border border-dashed border-border-strong py-16">
+        <EmptyHeader>
+          <EmptyDescription>Event not found.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  if (isAuthenticated && eventAccess !== undefined && !eventAccess.allowed) {
+    return (
+      <Empty className="border border-dashed border-border-strong py-20">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ShieldX />
+          </EmptyMedia>
+          <EmptyTitle>No access to this event</EmptyTitle>
+          <EmptyDescription>
+            Your account isn&apos;t listed as an admin for this event. Ask a
+            system admin or an organizer of this event to add your email.
+          </EmptyDescription>
+          <Link
+            href="/admin"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-4")}
+          >
+            Back to events
+          </Link>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
 
   // Mirrors the real layout below (header → stat grid → details → two-up →
   // admins) so nothing reorganises itself when the queries land.
