@@ -71,3 +71,43 @@ test("event membership does not grant global access", async () => {
     user.mutation(api.admins.add, { email: identity.email }),
   ).rejects.toThrow();
 });
+
+test("canManageEvent checks per-event access without throwing on unauthorized or invalid IDs", async () => {
+  const t = convexTest(schema, modules);
+  const { eventA, eventB } = await t.run(async (ctx) => {
+    const eventA = await ctx.db.insert("events", { name: "Event A", slug: "a" });
+    const eventB = await ctx.db.insert("events", { name: "Event B", slug: "b" });
+    await ctx.db.insert("admins", { email: "global@example.com" });
+    await ctx.db.insert("eventAdmins", { eventId: eventA, email: identity.email });
+    return { eventA, eventB };
+  });
+
+  // Unauthenticated caller gets allowed: false instead of throwing Server Error.
+  expect(
+    await t.query(api.admins.canManageEvent, { eventId: eventA }),
+  ).toEqual({ allowed: false, invalidId: false });
+
+  // Event-only organizer is allowed on their own event and denied cleanly on another.
+  const organizer = t.withIdentity(identity);
+  expect(
+    await organizer.query(api.admins.canManageEvent, { eventId: eventA }),
+  ).toEqual({ allowed: true, invalidId: false });
+  expect(
+    await organizer.query(api.admins.canManageEvent, { eventId: eventB }),
+  ).toEqual({ allowed: false, invalidId: false });
+
+  // Malformed event IDs return invalidId: true without throwing validation errors.
+  expect(
+    await organizer.query(api.admins.canManageEvent, { eventId: "not-a-valid-id" }),
+  ).toEqual({ allowed: false, invalidId: true });
+
+  // Global admin is allowed on every valid event.
+  const globalAdmin = t.withIdentity({
+    subject: "global-admin",
+    email: "global@example.com",
+    emailVerified: true,
+  });
+  expect(
+    await globalAdmin.query(api.admins.canManageEvent, { eventId: eventB }),
+  ).toEqual({ allowed: true, invalidId: false });
+});
