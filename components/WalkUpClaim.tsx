@@ -435,7 +435,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
               ) : null}
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-6 py-(--card-spacing)">
-              <div className="rounded-xl border border-border bg-background p-5 text-foreground">
+              <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
                 {pickupUrl ? (
                   <QRCodeSVG
                     value={pickupUrl}
@@ -443,10 +443,11 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     marginSize={0}
                     fgColor="currentColor"
                     bgColor="transparent"
+                    className="h-auto w-full"
                     aria-label="One-time QR code for attendee pickup"
                   />
                 ) : (
-                  <Skeleton className="size-[260px]" />
+                  <Skeleton className="aspect-square w-full" />
                 )}
               </div>
               <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
