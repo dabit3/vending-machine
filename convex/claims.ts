@@ -1151,7 +1151,7 @@ async function hasOpenStock(
   event: Doc<"events">,
   codeType: string | undefined
 ): Promise<boolean> {
-  if (dispensesAll(event)) {
+  if (codeType === undefined && dispensesAll(event)) {
     for (const block of openBlocks(event)) {
       if (await probeAvailable(ctx, event, block)) return true;
     }
@@ -1477,7 +1477,7 @@ export const redeemWalkUpToken = mutation({
       };
     }
 
-    const all = dispensesAll(event);
+    const all = row.codeType === undefined && dispensesAll(event);
     const claimedRows = await claimedHere(ctx, event, key);
     // Never reveal already-claimed codes on an unauthenticated self-claim page.
     if (

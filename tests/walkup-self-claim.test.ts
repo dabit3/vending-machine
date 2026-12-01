@@ -486,6 +486,37 @@ describe("walk-up one-time self-claim QR tokens", () => {
       "ALL-PRO-1",
       "ALL-BONUS-1",
     ]);
+
+    // A single-set QR created before switching claimMode to "all" still only
+    // dispenses its locked codeType.
+    const switched = await setupEvent({
+      codeBlocks: [
+        { codeType: "Pro", value: "20", codes: ["SW-PRO-1"] },
+        { codeType: "Max", value: "100", codes: ["SW-MAX-1"] },
+      ],
+    });
+    const lockedQr = await switched.t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, {
+        eventId: switched.eventId,
+        codeType: "Pro",
+      });
+    if (!lockedQr.ok) throw new Error("expected ok");
+
+    await switched.t.run((ctx) =>
+      ctx.db.patch(switched.eventId, { claimMode: "all" }),
+    );
+
+    const claimedLocked = await switched.t.mutation(
+      api.claims.redeemWalkUpToken,
+      {
+        token: lockedQr.token,
+        email: "locked@example.com",
+      },
+    );
+    expect(claimedLocked.ok).toBe(true);
+    if (!claimedLocked.ok) throw new Error("expected ok");
+    expect(claimedLocked.codes.map((c) => c.code)).toEqual(["SW-PRO-1"]);
   });
 
   test("purges walkUpTokens when event is deleted and reserves the 'claim' slug", async () => {
