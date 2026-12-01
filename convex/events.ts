@@ -424,6 +424,7 @@ export const latestManaged = query({
       const memberships = await ctx.db
         .query("eventAdmins")
         .withIndex("by_email", (q) => q.eq("email", email))
+        .order("desc")
         .take(MINE_ROWS);
       if (memberships.length === 0) return [];
       const uniqueIds = [...new Set(memberships.map((m) => m.eventId))];
