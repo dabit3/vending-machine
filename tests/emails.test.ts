@@ -351,132 +351,23 @@ test("removeUnclaimed is scoped to the event and open to event admins of that ev
   });
 });
 
-test("walk-up adds skip duplicate review and clear pending flags", async () => {
-  const { t, admin, event } = await setup();
-  const other = await admin.mutation(api.events.create, { name: "Other" });
-  await admin.mutation(api.emails.add, {
-    eventId: other.id,
-    emails: ["repeat@example.com", "already-flagged@example.com", "again@example.com"],
-  });
+test("retired walk-up path on emails.add rejects loudly without enrolling the attendee", async () => {
+  const { admin, event } = await setup();
 
-  // Walk-up adds of addresses seen in another event skip review automatically.
-  const added = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["repeat@example.com"],
-    walkUp: true,
-  });
-  expect(added).toMatchObject({ added: 1, flagged: 0 });
+  await expect(
+    admin.mutation(api.emails.add, {
+      eventId: event.id,
+      emails: ["walkup@example.com"],
+      walkUp: true,
+    }),
+  ).rejects.toThrow(/outdated.*refresh/i);
 
-  // Bulk uploads (no walkUp) still flag addresses seen in other events.
+  expect(await admin.query(api.emails.list, { eventId: event.id })).toEqual([]);
+
+  // Standard bulk uploads (omitting walkUp or passing walkUp: false) still work.
   const bulk = await admin.mutation(api.emails.add, {
     eventId: event.id,
-    emails: ["already-flagged@example.com", "again@example.com"],
+    emails: ["normal@example.com"],
   });
-  expect(bulk).toMatchObject({ added: 0, flagged: 2 });
-
-  // Adding a previously flagged address via walk-up resolves its flag and
-  // makes them eligible immediately.
-  const resolved = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["already-flagged@example.com"],
-    walkUp: true,
-  });
-  expect(resolved).toMatchObject({ added: 1, flagged: 0 });
-
-  const flags = await t.run((ctx) =>
-    ctx.db
-      .query("flaggedEmails")
-      .withIndex("by_event", (q) => q.eq("eventId", event.id))
-      .collect(),
-  );
-  expect(flags.map((f) => f.email)).toEqual(["again@example.com"]);
-  expect(
-    (await admin.query(api.emails.list, { eventId: event.id }))
-      .map((e) => e.email)
-      .sort(),
-  ).toEqual(["already-flagged@example.com", "repeat@example.com"]);
-});
-
-test("walk-up adds report an attendee still inside the claim cooldown", async () => {
-  const { t, admin, event } = await setup();
-  const other = await admin.mutation(api.events.create, { name: "Other" });
-  const another = await admin.mutation(api.events.create, { name: "Another" });
-  const now = Date.now();
-  await t.run(async (ctx) => {
-    // The limit counts events, so the two claims come from different ones.
-    for (const [eventId, code, claimedAt] of [
-      [other.id, "A", now - 5 * 24 * 60 * 60 * 1000],
-      [another.id, "B", now - 2 * 24 * 60 * 60 * 1000],
-    ] as const) {
-      await ctx.db.insert("codes", {
-        eventId,
-        code,
-        claimedBy: "busy@example.com",
-        claimedAt,
-      });
-    }
-  });
-
-  // Adds without walkUp (uploads) don't look at the cooldown.
-  const upload = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["fresh@example.com"],
-  });
-  expect(upload.cooldownEligibleAt).toBeUndefined();
-
-  const added = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["busy@example.com"],
-    walkUp: true,
-  });
-  expect(added.added).toBe(1);
-  expect(added.cooldownEligibleAt).toBeGreaterThan(now);
-
-  // Re-adding someone already on the list reports it too.
-  const again = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["busy@example.com"],
-    walkUp: true,
-  });
-  expect(again).toMatchObject({ added: 0, skipped: 1 });
-  expect(again.cooldownEligibleAt).toBe(added.cooldownEligibleAt);
-
-  // A waived participant is not reported.
-  const row = (await admin.query(api.emails.list, { eventId: event.id })).find(
-    (e) => e.email === "busy@example.com",
-  )!;
-  await admin.mutation(api.emails.setCooldownWaived, { id: row._id, waived: true });
-  const waived = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["busy@example.com"],
-    walkUp: true,
-  });
-  expect(waived.cooldownEligibleAt).toBeUndefined();
-
-  // Nor is someone who already claimed a code from this event.
-  await admin.mutation(api.emails.setCooldownWaived, { id: row._id, waived: false });
-  await t.run((ctx) =>
-    ctx.db.insert("codes", {
-      eventId: event.id,
-      code: "HERE",
-      claimedBy: "busy@example.com",
-      claimedAt: now - 60 * 60 * 1000,
-    }),
-  );
-  const claimedHere = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["busy@example.com"],
-    walkUp: true,
-  });
-  expect(claimedHere).toMatchObject({ added: 0, skipped: 1 });
-  expect(claimedHere.cooldownEligibleAt).toBeUndefined();
-
-  // Someone under the limit is not reported either.
-  const ok = await admin.mutation(api.emails.add, {
-    eventId: event.id,
-    emails: ["new@example.com"],
-    walkUp: true,
-  });
-  expect(ok).toMatchObject({ added: 1 });
-  expect(ok.cooldownEligibleAt).toBeUndefined();
+  expect(bulk).toEqual({ added: 1, skipped: 0, flagged: 0, blacklisted: 0 });
 });

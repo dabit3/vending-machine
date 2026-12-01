@@ -1,9 +1,18 @@
 import type { NextConfig } from "next";
 import { buildSecurityHeaders } from "./lib/security-headers";
 
+const appVersion =
+  process.env.VERCEL_DEPLOYMENT_ID ||
+  process.env.VERCEL_GIT_COMMIT_SHA ||
+  process.env.NEXT_PUBLIC_APP_VERSION ||
+  (process.env.NODE_ENV === "production"
+    ? `build-${Date.now().toString(36)}`
+    : "dev");
+
 const nextConfig: NextConfig = {
   env: {
     IS_DEVIN: process.env.IS_DEVIN || "",
+    NEXT_PUBLIC_APP_VERSION: appVersion,
   },
   async redirects() {
     return [

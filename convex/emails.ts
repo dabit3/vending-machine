@@ -1,5 +1,5 @@
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { adminEmailStatus, requireAdmin, requireEventAdmin } from "./admins";
 import {
@@ -208,12 +208,18 @@ export const add = mutation({
   args: {
     eventId: v.id("events"),
     emails: v.array(v.string()),
-    // Set by the walk-up page. Addresses seen in other events are added
-    // directly instead of being held for review.
+    // Retired: walk-up claims now go through claims.walkUpDispense. Accepted
+    // in the validator only so stale tabs receive a clear refresh error instead
+    // of a generic argument validation error.
     walkUp: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     await requireEventAdmin(ctx, args.eventId);
+    if (args.walkUp === true) {
+      throw new ConvexError(
+        "This walk-up page is outdated. Refresh the page and try again so the attendee receives their code."
+      );
+    }
     if (args.emails.length > UPLOAD_CHUNK_SIZE) {
       throw new Error(
         `Add at most ${UPLOAD_CHUNK_SIZE} entries per request (got ${args.emails.length}).`
@@ -222,10 +228,6 @@ export const add = mutation({
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new Error("Event not found");
     const identity = eventIdentity(event);
-    const skipReview = args.walkUp === true;
-    // Walk-up adds report whether the attendee is still inside the claim
-    // cooldown, so the page can warn instead of showing a QR that won't work.
-    let walkUpRow: { email: string; waived: boolean } | undefined;
     let added = 0;
     let skipped = 0;
     let flagged = 0;
@@ -262,52 +264,36 @@ export const add = mutation({
         )
         .unique();
       if (existing) {
-        // Someone who already claimed here keeps their code, so the
-        // cooldown is moot for them (same rule as listCooldowns).
-        const claimedHere = await ctx.db
-          .query("codes")
-          .withIndex("by_event_claimedBy", (q) =>
-            q.eq("eventId", args.eventId).eq("claimedBy", email)
-          )
-          .first();
-        walkUpRow = {
-          email,
-          waived: existing.cooldownWaivedAt !== undefined || claimedHere !== null,
-        };
         skipped++;
         continue;
       }
       // Emails already signed up for other events (exact or canonical alias)
-      // are held for manual review instead of being added directly, except
-      // for walk-up additions which skip review.
+      // are held for manual review instead of being added directly.
       const canonical = canonicalIdentityKey(email);
-      let otherEvents: Doc<"emails">[] = [];
-      if (!skipReview) {
-        const matches = new Map<Id<"emails">, Doc<"emails">>();
-        for (const row of await ctx.db
-          .query("emails")
-          .withIndex("by_email", (q) => q.eq("email", email))
-          .collect()) {
-          if (row.eventId !== args.eventId) matches.set(row._id, row);
-        }
-        if (canonical !== email) {
-          for (const row of await ctx.db
-            .query("emails")
-            .withIndex("by_email", (q) => q.eq("email", canonical))
-            .collect()) {
-            if (row.eventId !== args.eventId) matches.set(row._id, row);
-          }
-        }
-        for (const row of await ctx.db
-          .query("emails")
-          .withIndex("by_canonicalEmail", (q) =>
-            q.eq("canonicalEmail", canonical)
-          )
-          .collect()) {
-          if (row.eventId !== args.eventId) matches.set(row._id, row);
-        }
-        otherEvents = [...matches.values()];
+      const matches = new Map<Id<"emails">, Doc<"emails">>();
+      for (const row of await ctx.db
+        .query("emails")
+        .withIndex("by_email", (q) => q.eq("email", email))
+        .collect()) {
+        if (row.eventId !== args.eventId) matches.set(row._id, row);
       }
+      if (canonical !== email) {
+        for (const row of await ctx.db
+          .query("emails")
+          .withIndex("by_email", (q) => q.eq("email", canonical))
+          .collect()) {
+          if (row.eventId !== args.eventId) matches.set(row._id, row);
+        }
+      }
+      for (const row of await ctx.db
+        .query("emails")
+        .withIndex("by_canonicalEmail", (q) =>
+          q.eq("canonicalEmail", canonical)
+        )
+        .collect()) {
+        if (row.eventId !== args.eventId) matches.set(row._id, row);
+      }
+      const otherEvents = [...matches.values()];
       if (otherEvents.length > 0) {
         const alreadyFlagged = await ctx.db
           .query("flaggedEmails")
@@ -349,14 +335,9 @@ export const add = mutation({
       if (staleFlag) {
         await ctx.db.delete(staleFlag._id);
       }
-      walkUpRow = { email, waived: false };
       added++;
     }
-    let cooldownEligibleAt: number | undefined;
-    if (args.walkUp === true && walkUpRow && !walkUpRow.waived) {
-      cooldownEligibleAt = (await claimHistory(ctx, walkUpRow.email)).eligibleAt;
-    }
-    return { added, skipped, flagged, blacklisted, cooldownEligibleAt };
+    return { added, skipped, flagged, blacklisted };
   },
 });
 

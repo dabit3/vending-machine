@@ -6,6 +6,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { APP_URL, getAppName } from "@/lib/app-name";
 import PwaProvider from "@/components/PwaProvider";
+import VersionGuard from "@/components/VersionGuard";
 import "./globals.css";
 
 const ibmPlexMono = IBM_Plex_Mono({
@@ -103,6 +104,7 @@ export default function RootLayout({
             </a>
             <PwaProvider>
               <ConvexClientProvider>{children}</ConvexClientProvider>
+              <VersionGuard />
             </PwaProvider>
             <Toaster />
           </ThemeProvider>
