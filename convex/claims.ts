@@ -1196,6 +1196,7 @@ export const createWalkUpToken = mutation({
   args: {
     eventId: v.id("events"),
     codeType: v.optional(v.string()),
+    replaceToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const actorEmail = await requireEventAdmin(ctx, args.eventId);
@@ -1217,8 +1218,25 @@ export const createWalkUpToken = mutation({
       };
     }
 
+    const now = Date.now();
+    const prevToken = args.replaceToken?.trim();
+    if (prevToken) {
+      const prevRow = await ctx.db
+        .query("walkUpTokens")
+        .withIndex("by_token", (q) => q.eq("token", prevToken))
+        .unique();
+      if (
+        prevRow &&
+        prevRow.eventId === event._id &&
+        prevRow.consumedAt === undefined &&
+        prevRow.revokedAt === undefined
+      ) {
+        await ctx.db.patch(prevRow._id, { revokedAt: now });
+      }
+    }
+
     const token = generatePickupToken();
-    const expiresAt = Date.now() + WALKUP_TOKEN_TTL_MS;
+    const expiresAt = now + WALKUP_TOKEN_TTL_MS;
     await ctx.db.insert("walkUpTokens", {
       token,
       eventId: event._id,

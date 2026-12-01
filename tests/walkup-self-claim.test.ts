@@ -286,6 +286,33 @@ describe("walk-up one-time self-claim QR tokens", () => {
       .withIdentity(organizer)
       .mutation(api.claims.revokeWalkUpToken, { token: created2.token });
     expect(revokeAfter).toEqual({ ok: false, reason: "already_used" });
+
+    // Replacing an active token via replaceToken atomically revokes the old one.
+    const activeOld = await t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, { eventId });
+    if (!activeOld.ok) throw new Error("expected ok");
+
+    const replacement = await t
+      .withIdentity(organizer)
+      .mutation(api.claims.createWalkUpToken, {
+        eventId,
+        replaceToken: activeOld.token,
+      });
+    expect(replacement.ok).toBe(true);
+    if (!replacement.ok) throw new Error("expected ok");
+
+    const oldStatus = await t.query(api.claims.getWalkUpToken, {
+      token: activeOld.token,
+    });
+    expect(oldStatus.status).toBe("revoked");
+
+    const oldAttempt = await t.mutation(api.claims.redeemWalkUpToken, {
+      token: activeOld.token,
+      email: "stale@example.com",
+    });
+    expect(oldAttempt.ok).toBe(false);
+    if (!oldAttempt.ok) expect(oldAttempt.reason).toBe("revoked");
   });
 
   test("never leaks existing codes for already-claimed emails or Gmail aliases", async () => {

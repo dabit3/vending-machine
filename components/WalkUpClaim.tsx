@@ -234,9 +234,14 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   async function handleGenerateSelfClaimQr(codeType?: string) {
     setGeneratingQr(true);
     try {
+      const replaceToken =
+        selfClaimQr && effectiveSelfClaimState === "active"
+          ? selfClaimQr.token
+          : undefined;
       const result = await createWalkUpToken({
         eventId,
         codeType: codeType || undefined,
+        replaceToken,
       });
       if (!result.ok) {
         toast.error(result.error);
