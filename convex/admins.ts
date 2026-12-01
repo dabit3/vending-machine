@@ -86,6 +86,19 @@ export const accessLevel = query({
   },
 });
 
+// Per-event access check used by /admin/events/[id] before subscribing to
+// event-scoped queries, so organizers who follow a link to another event (or
+// a malformed/stale URL) get a clean empty state instead of Server Error crashes.
+export const canManageEvent = query({
+  args: { eventId: v.string() },
+  handler: async (ctx, args) => {
+    const id = ctx.db.normalizeId("events", args.eventId);
+    if (!id) return { allowed: false, invalidId: true };
+    const allowed = await isEventAdmin(ctx, id);
+    return { allowed, invalidId: false };
+  },
+});
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
