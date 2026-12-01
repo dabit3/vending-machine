@@ -268,7 +268,10 @@ export default function MyCodesPage() {
                         {item.codeType}
                       </Badge>
                     ) : null}
-                    <div className="font-mono text-xl font-medium tracking-[0.04em] break-all select-all">
+                    <div
+                      translate="no"
+                      className="notranslate font-mono text-xl font-medium tracking-[0.04em] break-all select-all"
+                    >
                       {item.code}
                     </div>
                     {expiry ? (
@@ -290,7 +293,7 @@ export default function MyCodesPage() {
                       onClick={() => handleShare(item)}
                     >
                       <Share2 data-icon="inline-start" />
-                      Share
+                      <span>Share</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -303,12 +306,12 @@ export default function MyCodesPage() {
                             data-icon="inline-start"
                             className="animate-in zoom-in-50 duration-200 motion-reduce:animate-none"
                           />
-                          Copied
+                          <span>Copied</span>
                         </>
                       ) : (
                         <>
                           <Copy data-icon="inline-start" />
-                          Copy
+                          <span>Copy</span>
                         </>
                       )}
                     </Button>

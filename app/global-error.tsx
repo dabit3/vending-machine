@@ -3,6 +3,10 @@
 import { useEffect } from "react";
 import { getAppName } from "@/lib/app-name";
 import { reportClientError } from "@/lib/client-error-report";
+import {
+  attemptDomErrorRecovery,
+  isDomTamperingError,
+} from "@/lib/dom-mutation-guard";
 
 export default function GlobalError({
   error,
@@ -11,10 +15,15 @@ export default function GlobalError({
   error: Error & { digest?: string };
   retry: () => void;
 }) {
+  const domTampered = isDomTamperingError(error);
+
   useEffect(() => {
     console.error(error);
+    if (domTampered && attemptDomErrorRecovery()) {
+      return;
+    }
     reportClientError(error, "global");
-  }, [error]);
+  }, [error, domTampered]);
 
   const appName = getAppName();
 
@@ -23,7 +32,7 @@ export default function GlobalError({
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{`Something went wrong · ${appName}`}</title>
+        <title>{`${domTampered ? "Page display interrupted" : "Something went wrong"} · ${appName}`}</title>
         <style>{`
           :root { color-scheme: dark light; font-family: system-ui, sans-serif; background: #121212; color: #f2f2f2; }
           * { box-sizing: border-box; }
@@ -44,16 +53,23 @@ export default function GlobalError({
       <body>
         <main>
           <div className="brand">{appName}</div>
-          <h1>Something went wrong</h1>
+          <h1>{domTampered ? "Page display interrupted" : "Something went wrong"}</h1>
           <p>
-            We hit an unexpected error loading this page. Try again, or head
-            back to the home page.
+            {domTampered
+              ? "A browser translator or extension changed this page while it was updating. Reload the page, or pause translation for this site."
+              : "We hit an unexpected error loading this page. Try again, or head back to the home page."}
           </p>
           {error.digest && <p className="ref">Reference: {error.digest}</p>}
           <div className="actions">
-            <button type="button" onClick={() => retry()}>
-              Try again
-            </button>
+            {domTampered ? (
+              <button type="button" onClick={() => window.location.reload()}>
+                Reload page
+              </button>
+            ) : (
+              <button type="button" onClick={() => retry()}>
+                Try again
+              </button>
+            )}
             {/* Full document navigation recovers cleanly when the root layout has crashed. */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/">Go home</a>
