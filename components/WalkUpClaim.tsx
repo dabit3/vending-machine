@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Pencil, Send, UserPlus } from "lucide-react";
+import { ArrowLeft, Mail, Pencil, Send, ShieldX, UserPlus } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import { blockKey } from "@/convex/blockValues";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -17,7 +17,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -48,7 +54,16 @@ type PendingDispense = {
 };
 
 export default function WalkUpClaim({ slug }: { slug: string }) {
-  const event = useQuery(api.events.getBySlugForAdmin, { slug });
+  const { isAuthenticated } = useConvexAuth();
+  const eventAccess = useQuery(
+    api.admins.canManageEventBySlug,
+    isAuthenticated ? { slug } : "skip",
+  );
+  const canManage = isAuthenticated && eventAccess?.allowed === true;
+  const event = useQuery(
+    api.events.getBySlugForAdmin,
+    canManage ? { slug } : "skip",
+  );
   const walkUpDispense = useMutation(api.claims.walkUpDispense);
 
   const [email, setEmail] = useState("");
@@ -82,6 +97,40 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
     wasConfirming.current = pending !== null;
   }, [showQr, pending]);
 
+  if (eventAccess?.notFound) {
+    return (
+      <Empty className="border border-dashed border-border-strong py-16">
+        <EmptyHeader>
+          <EmptyDescription>Event not found.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
+  if (isAuthenticated && eventAccess !== undefined && !eventAccess.allowed) {
+    return (
+      <Empty className="border border-dashed border-border-strong py-20">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ShieldX />
+          </EmptyMedia>
+          <EmptyTitle>No access to this event</EmptyTitle>
+          <EmptyDescription>
+            Your account isn&apos;t listed as an admin for this event. Ask a
+            system admin or an organizer of this event to add your email.
+          </EmptyDescription>
+          <Link
+            href="/admin"
+            className={cn(
+              buttonVariants({ variant: "outline", size: "sm" }),
+              "mt-4",
+            )}
+          >
+            Back to events
+          </Link>
+        </EmptyHeader>
+      </Empty>
+    );
+  }
   if (event === undefined) {
     return (
       <div className="mx-auto w-full max-w-xl">

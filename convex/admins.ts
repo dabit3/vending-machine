@@ -99,6 +99,27 @@ export const canManageEvent = query({
   },
 });
 
+// Per-event access check by slug used by /wu/[slug] before subscribing to
+// events.getBySlugForAdmin, so organizers who follow a link to another event
+// (or an unknown slug) get a clean empty state instead of Server Error crashes.
+// Only global admins distinguish missing slugs from unauthorized ones, matching
+// events.getBySlugForAdmin so non-admins cannot probe private event slugs.
+export const canManageEventBySlug = query({
+  args: { slug: v.string() },
+  handler: async (ctx, args) => {
+    const { isAdmin } = await adminEmailStatus(ctx);
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+    if (!event) {
+      return { allowed: false, notFound: isAdmin };
+    }
+    const allowed = isAdmin || (await isEventAdmin(ctx, event._id));
+    return { allowed, notFound: false };
+  },
+});
+
 export const list = query({
   args: {},
   handler: async (ctx) => {
