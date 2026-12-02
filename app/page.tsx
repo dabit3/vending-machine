@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, LogIn, Ticket } from "lucide-react";
+import { ArrowRight, ArrowUpRight, LogIn, Ticket, UserPlus } from "lucide-react";
 import FavoriteButton from "@/components/FavoriteButton";
 import { QRCodeSVG } from "qrcode.react";
 import { SignInButton, SignUpButton } from "@clerk/nextjs";
@@ -324,6 +324,7 @@ function YourEvents({
                   claimed: false,
                 }}
                 href={`/admin/events/${event._id}`}
+                walkUpHref={`/wu/${event.slug}`}
                 manages
                 index={index}
               />
@@ -367,11 +368,14 @@ function YourEvents({
 function EventCard({
   event,
   href,
+  walkUpHref,
   manages,
   index,
 }: {
   event: EventItem;
   href: string;
+  // Mobile/touch shortcut to the walk-up claim page for managed events.
+  walkUpHref?: string;
   // The link opens the manage page rather than the claim page.
   manages?: boolean;
   index: number;
@@ -382,51 +386,66 @@ function EventCard({
   return (
     <li
       className={cn(
-        "flex min-w-0 items-center rounded-xl bg-card pr-2 text-sm shadow-(--shadow-card) ring-1 ring-foreground/10 transition-[box-shadow,opacity] hover:ring-foreground/25 animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-300 motion-reduce:animate-none",
+        "flex min-w-0 flex-col overflow-hidden rounded-xl bg-card text-sm shadow-(--shadow-card) ring-1 ring-foreground/10 transition-[box-shadow,opacity] hover:ring-foreground/25 animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-300 motion-reduce:animate-none",
         past && "opacity-70 focus-within:opacity-100 hover:opacity-100",
       )}
       style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}
     >
-      <Link
-        href={href}
-        className="group flex min-w-0 flex-1 items-center justify-between gap-4 rounded-xl py-4 pr-2 pl-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-      >
-        <span className="min-w-0">
-          <span className="block truncate font-heading text-base font-medium tracking-tight">
-            {event.name}
-          </span>
-          {event.eventDate || event.description ? (
-            <span className="mt-1 block truncate text-xs text-muted-dim">
-              {event.eventDate ? (
-                <time dateTime={event.eventDate} className="tabular-nums">
-                  {formatEventDateRange(event.eventDate, event.eventEndDate)}
-                </time>
-              ) : null}
-              {event.eventDate && event.description ? " · " : null}
-              {event.description ? markdownToPlainText(event.description) : null}
+      <div className="flex min-w-0 items-center pr-2">
+        <Link
+          href={href}
+          className="group flex min-w-0 flex-1 items-center justify-between gap-4 rounded-xl py-4 pr-2 pl-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <span className="min-w-0">
+            <span className="block truncate font-heading text-base font-medium tracking-tight">
+              {event.name}
             </span>
-          ) : null}
-        </span>
-        {manages ? (
-          <Badge variant="outline" className="shrink-0">
-            Manage
-          </Badge>
-        ) : event.claimed ? (
-          <Badge variant="secondary" className="shrink-0">
-            Claimed
-          </Badge>
-        ) : (
-          <ArrowUpRight
-            className="size-4 shrink-0 text-muted-dim transition-colors group-hover:text-foreground"
-            aria-hidden
-          />
-        )}
-      </Link>
-      <FavoriteButton
-        eventId={event._id}
-        eventName={event.name}
-        favorite={event.favorite ?? false}
-      />
+            {event.eventDate || event.description ? (
+              <span className="mt-1 block truncate text-xs text-muted-dim">
+                {event.eventDate ? (
+                  <time dateTime={event.eventDate} className="tabular-nums">
+                    {formatEventDateRange(event.eventDate, event.eventEndDate)}
+                  </time>
+                ) : null}
+                {event.eventDate && event.description ? " · " : null}
+                {event.description ? markdownToPlainText(event.description) : null}
+              </span>
+            ) : null}
+          </span>
+          {manages ? (
+            <Badge variant="outline" className="shrink-0">
+              Manage
+            </Badge>
+          ) : event.claimed ? (
+            <Badge variant="secondary" className="shrink-0">
+              Claimed
+            </Badge>
+          ) : (
+            <ArrowUpRight
+              className="size-4 shrink-0 text-muted-dim transition-colors group-hover:text-foreground"
+              aria-hidden
+            />
+          )}
+        </Link>
+        <FavoriteButton
+          eventId={event._id}
+          eventName={event.name}
+          favorite={event.favorite ?? false}
+        />
+      </div>
+      {walkUpHref ? (
+        <Link
+          href={walkUpHref}
+          aria-label={`Walk-up claim for ${event.name}`}
+          className="flex items-center justify-between gap-2 border-t border-border/60 px-5 py-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60 lg:pointer-fine:hidden"
+        >
+          <span className="flex items-center gap-2">
+            <UserPlus className="size-3.5 text-muted-dim" aria-hidden />
+            Walk-up claim
+          </span>
+          <ArrowUpRight className="size-3.5 text-muted-dim" aria-hidden />
+        </Link>
+      ) : null}
     </li>
   );
 }
