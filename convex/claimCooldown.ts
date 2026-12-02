@@ -18,6 +18,28 @@ export async function claimHistory(
   key: string,
   userId?: string
 ): Promise<ClaimCooldown> {
+  const result = await loadClaimHistory(ctx, key, userId);
+  return result!;
+}
+
+// Variant for emails:listCooldowns that detects whether the attendee already
+// claimed in `eventId` from the same `by_claimedBy` read, avoiding a separate
+// `by_event_claimedBy` query per participant and skipping `by_claimedByUserId`
+// lookups for already-claimed rows.
+export async function claimHistoryUnlessClaimedInEvent(
+  ctx: QueryCtx,
+  eventId: Id<"events">,
+  key: string
+): Promise<ClaimCooldown | null> {
+  return loadClaimHistory(ctx, key, undefined, eventId);
+}
+
+async function loadClaimHistory(
+  ctx: QueryCtx | MutationCtx,
+  key: string,
+  userId?: string,
+  skipIfClaimedInEvent?: Id<"events">
+): Promise<ClaimCooldown | null> {
   const byId = new Map<Id<"codes">, Doc<"codes">>();
   const add = (rows: Doc<"codes">[]) => {
     for (const row of rows) byId.set(row._id, row);
@@ -56,6 +78,12 @@ export async function claimHistory(
     Promise.all(initialLookups),
     xAccountLookup,
   ]);
+  if (
+    skipIfClaimedInEvent &&
+    initialResults[0].some((row) => row.eventId === skipIfClaimedInEvent)
+  ) {
+    return null;
+  }
   for (const rows of initialResults) add(rows);
 
   const userIds = new Set<string>();

@@ -21,6 +21,25 @@ export async function legacyBlacklistedCanonicals(
   return new Set(legacyRows.map((row) => canonicalIdentityKey(row.email)));
 }
 
+// Loads the global blacklist once into an O(1) lookup set of both exact and
+// canonical keys so paginated queries (like listCooldowns) don't run 2-3
+// blacklist index reads per participant row.
+export async function blacklistedKeySet(
+  ctx: QueryCtx | MutationCtx
+): Promise<Set<string>> {
+  const rows = await ctx.db.query("blacklistedEmails").collect();
+  const keys = new Set<string>();
+  for (const row of rows) {
+    keys.add(row.email);
+    keys.add(row.canonicalEmail ?? canonicalIdentityKey(row.email));
+  }
+  return keys;
+}
+
+export function isInBlacklistSet(keys: Set<string>, email: string): boolean {
+  return keys.has(email) || keys.has(canonicalIdentityKey(email));
+}
+
 // App-wide blacklist managed exclusively by global admins. Blacklisted
 // identities (email addresses or "@handle" X handles) are rejected whenever
 // they would be added to any event or attempt to claim / request access.

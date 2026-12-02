@@ -343,3 +343,63 @@ test("listCooldowns caps page size at COOLDOWN_PAGE_SIZE and tolerates duplicate
   expect(eventA).toBeTruthy();
   expect(eventB).toBeTruthy();
 });
+
+test("listCooldowns filters blacklisted aliases (including legacy rows) and already-claimed participants", async () => {
+  const t = convexTest(schema, modules);
+  const now = Date.now();
+  const { eventC } = await t.run(async (ctx) => {
+    await ctx.db.insert("admins", { email: "admin@example.com" });
+    const eventA = await ctx.db.insert("events", { name: "A", slug: "a" });
+    const eventB = await ctx.db.insert("events", { name: "B", slug: "b" });
+    const eventC = await ctx.db.insert("events", { name: "C", slug: "c" });
+
+    // Legacy blacklist row without canonicalEmail + modern row
+    await ctx.db.insert("blacklistedEmails", { email: "banned.user@gmail.com" });
+
+    // Three participants with 2 recent claims in A & B:
+    // 1) canonical alias of blacklisted address -> excluded
+    // 2) already claimed in eventC -> excluded
+    // 3) eligible for cooldown banner -> included
+    const attendees = [
+      "banneduser+tag@gmail.com",
+      "claimed@example.com",
+      "waiting@example.com",
+    ];
+    for (const email of attendees) {
+      await ctx.db.insert("emails", { eventId: eventC, email });
+      await ctx.db.insert("codes", {
+        eventId: eventA,
+        code: `A-${email}`,
+        claimedBy: email,
+        claimedAt: now - 1000,
+      });
+      await ctx.db.insert("codes", {
+        eventId: eventB,
+        code: `B-${email}`,
+        claimedBy: email,
+        claimedAt: now - 500,
+      });
+    }
+    await ctx.db.insert("codes", {
+      eventId: eventC,
+      code: "C-claimed",
+      claimedBy: "claimed@example.com",
+      claimedAt: now - 100,
+    });
+    return { eventC };
+  });
+
+  const admin = t.withIdentity({
+    subject: "admin",
+    email: "admin@example.com",
+    emailVerified: true,
+  });
+  const res = await admin.query(api.emails.listCooldowns, {
+    eventId: eventC,
+    paginationOpts: { numItems: 50, cursor: null },
+  });
+  expect(res.isDone).toBe(true);
+  expect(res.page).toMatchObject([
+    { email: "waiting@example.com", recent: 2, waived: false },
+  ]);
+});
