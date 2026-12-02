@@ -162,7 +162,9 @@ test("starred events are pinned above the rest, managed ones linking to the mana
   expect(at).toEqual([...at].sort((a, b) => a - b));
   expect(at[0]).toBeGreaterThan(-1);
   expect(html).toContain('href="/admin/events/run"');
+  expect(html).toContain('href="/wu/run"');
   expect(html).toContain('href="/old"');
+  expect(html).not.toContain('href="/wu/old"');
   // A starred event is not repeated in the list below.
   expect(html.split("Old event</span>").length - 1).toBe(1);
   expect(html).toContain('aria-pressed="true" aria-label="Unstar Old event"');
@@ -210,9 +212,11 @@ test("latest managed events render below Starred and above Your events, linking 
   expect(html).toContain('href="/admin/events/m3"');
   expect(html).toContain('href="/admin/events/m2"');
   expect(html).toContain('href="/admin/events/m1"');
-  // Mobile/touch walk-up claim links appear on Latest events you manage cards
-  // and hide only on desktop mouse devices (lg + pointer: fine) so wide
-  // foldables like iPhone Duo keep them.
+  // Mobile/touch walk-up claim links appear on both starred admin events and
+  // Latest events you manage cards, and hide only on desktop mouse devices
+  // (lg + pointer: fine) so wide foldables like iPhone Duo keep them.
+  expect(html).toContain('href="/wu/star-run"');
+  expect(html).toContain('aria-label="Walk-up claim for Pinned admin event"');
   expect(html).toContain('href="/wu/m3"');
   expect(html).toContain('href="/wu/m2"');
   expect(html).toContain('href="/wu/m1"');
