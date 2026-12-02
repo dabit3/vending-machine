@@ -292,6 +292,7 @@ function YourEvents({
                     ? `/admin/events/${event._id}`
                     : `/${event.slug}`
                 }
+                walkUpHref={event.manages ? `/wu/${event.slug}` : undefined}
                 manages={event.manages}
                 index={index}
               />
