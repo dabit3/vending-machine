@@ -2,7 +2,19 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Pencil, Send, ShieldX, UserPlus } from "lucide-react";
+import {
+  ArrowLeft,
+  Ban,
+  CheckCircle2,
+  Clock,
+  Mail,
+  Pencil,
+  QrCode,
+  RefreshCw,
+  Send,
+  ShieldX,
+  UserPlus,
+} from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
@@ -53,6 +65,19 @@ type PendingDispense = {
   codeType?: string;
 };
 
+type SelfClaimQr = {
+  token: string;
+  expiresAt: number;
+  codeType?: string;
+};
+
+function formatCountdown(ms: number): string {
+  const totalSeconds = Math.max(0, Math.ceil(ms / 1000));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+}
+
 export default function WalkUpClaim({ slug }: { slug: string }) {
   const { isAuthenticated } = useConvexAuth();
   const eventAccess = useQuery(
@@ -65,14 +90,24 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
     canManage ? { slug } : "skip",
   );
   const walkUpDispense = useMutation(api.claims.walkUpDispense);
+  const createWalkUpToken = useMutation(api.claims.createWalkUpToken);
+  const revokeWalkUpToken = useMutation(api.claims.revokeWalkUpToken);
 
   const [email, setEmail] = useState("");
   const [selectedType, setSelectedType] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingDispense | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [generatingQr, setGeneratingQr] = useState(false);
+  const [revokingQr, setRevokingQr] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [lastDispensed, setLastDispensed] = useState<DispensedSummary | null>(
     null,
+  );
+  const [selfClaimQr, setSelfClaimQr] = useState<SelfClaimQr | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const selfClaimStatus = useQuery(
+    api.claims.getWalkUpTokenStatus,
+    canManage && showQr && selfClaimQr ? { token: selfClaimQr.token } : "skip",
   );
   const emailRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -84,6 +119,21 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
     () => window.location.origin,
     () => "",
   );
+
+  useEffect(() => {
+    if (!showQr || !selfClaimQr) return;
+    if (
+      selfClaimStatus?.status === "used" ||
+      selfClaimStatus?.status === "revoked" ||
+      selfClaimStatus?.status === "expired"
+    ) {
+      return;
+    }
+    const id = window.setInterval(() => {
+      setNow(Date.now());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [showQr, selfClaimQr, selfClaimStatus?.status]);
 
   useEffect(() => {
     if (showQr) {
@@ -166,6 +216,73 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
     origin && lastDispensed
       ? `${origin}/pickup/${lastDispensed.pickupToken}`
       : "";
+  const selfClaimUrl =
+    origin && selfClaimQr ? `${origin}/claim/${selfClaimQr.token}` : "";
+  const remainingSelfClaimMs = selfClaimQr
+    ? Math.max(0, selfClaimQr.expiresAt - now)
+    : 0;
+  const effectiveSelfClaimState: "active" | "used" | "expired" | "revoked" =
+    selfClaimStatus?.status === "used"
+      ? "used"
+      : selfClaimStatus?.status === "revoked"
+        ? "revoked"
+        : selfClaimStatus?.status === "expired" ||
+            (selfClaimQr !== null && remainingSelfClaimMs <= 0)
+          ? "expired"
+          : "active";
+
+  async function handleGenerateSelfClaimQr(codeType?: string) {
+    setGeneratingQr(true);
+    try {
+      const replaceToken =
+        selfClaimQr && effectiveSelfClaimState === "active"
+          ? selfClaimQr.token
+          : undefined;
+      const result = await createWalkUpToken({
+        eventId,
+        codeType: codeType || undefined,
+        replaceToken,
+      });
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setLastDispensed(null);
+      setSelfClaimQr({
+        token: result.token,
+        expiresAt: result.expiresAt,
+        codeType: result.codeType,
+      });
+      setNow(Date.now());
+      setPending(null);
+      setShowQr(true);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to generate QR code",
+      );
+    } finally {
+      setGeneratingQr(false);
+    }
+  }
+
+  async function handleRevokeSelfClaimQr() {
+    if (!selfClaimQr || revokingQr) return;
+    setRevokingQr(true);
+    try {
+      const result = await revokeWalkUpToken({ token: selfClaimQr.token });
+      if (result.ok) {
+        toast.info("QR code revoked");
+      } else if (result.reason === "already_used") {
+        toast.info("This QR code was already claimed");
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to revoke QR code",
+      );
+    } finally {
+      setRevokingQr(false);
+    }
+  }
 
   function handleReview(e: React.FormEvent) {
     e.preventDefault();
@@ -219,6 +336,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
       } else {
         toast.success(`Code dispensed for ${result.email}`);
       }
+      setSelfClaimQr(null);
       setLastDispensed({
         email: result.email,
         pickupToken: result.pickupToken,
@@ -247,7 +365,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
     <div
       className="mx-auto flex w-full max-w-xl flex-col gap-8"
       data-prevent-auto-reload={
-        pending || showQr || submitting ? "true" : undefined
+        pending || showQr || submitting || generatingQr ? "true" : undefined
       }
     >
       <div>
@@ -462,6 +580,34 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     <UserPlus data-icon="inline-start" />
                     Continue
                   </Button>
+                  <div className="relative flex items-center py-1">
+                    <div className="flex-1 border-t border-border" />
+                    <span className="px-3 text-xs uppercase tracking-wider text-muted-foreground">
+                      or let attendee scan
+                    </span>
+                    <div className="flex-1 border-t border-border" />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                    disabled={event.soldOut || generatingQr}
+                    aria-busy={generatingQr}
+                    onClick={() => handleGenerateSelfClaimQr(activeCodeType)}
+                  >
+                    {generatingQr ? (
+                      <>
+                        <Spinner data-icon="inline-start" />
+                        Generating QR...
+                      </>
+                    ) : (
+                      <>
+                        <QrCode data-icon="inline-start" />
+                        Show one-time claim QR
+                      </>
+                    )}
+                  </Button>
                 </form>
               )}
             </CardContent>
@@ -471,65 +617,234 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
             inert={!showQr || undefined}
             className="gap-0 rotate-y-180 py-0 backface-hidden [grid-area:1/1] [--card-spacing:--spacing(7)] sm:[--card-spacing:--spacing(10)]"
           >
-            <CardHeader className="gap-2.5 pt-(--card-spacing)">
-              <span className="eyebrow text-sm text-muted-foreground">
-                Scan to pick up
-              </span>
-              <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
-                {event.name}
-              </CardTitle>
-              {lastDispensed ? (
-                <CardDescription className="text-base leading-relaxed">
-                  {lastDispensed.alreadyClaimed
-                    ? `${lastDispensed.email} already claimed ${lastDispensed.codeCount === 1 ? "a code" : "codes"}. Scan to view it on their phone.`
-                    : lastDispensed.emailedTo
-                      ? `Emailed to ${lastDispensed.emailedTo}. Scan for instant pickup on their phone.`
-                      : `Code dispensed for ${lastDispensed.email}. Scan for instant pickup on their phone.`}
-                </CardDescription>
-              ) : null}
-            </CardHeader>
-            <CardContent className="flex flex-col items-center gap-6 py-(--card-spacing)">
-              <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
-                {pickupUrl ? (
-                  <QRCodeSVG
-                    value={pickupUrl}
-                    size={260}
-                    marginSize={0}
-                    fgColor="currentColor"
-                    bgColor="transparent"
-                    className="h-auto w-full"
-                    aria-label="One-time QR code for attendee pickup"
-                  />
-                ) : (
-                  <Skeleton className="aspect-square w-full" />
-                )}
-              </div>
-              <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
-                <span>One-time pickup link · no sign-in required</span>
-                {lastDispensed?.emailedTo ? (
-                  <span className="inline-flex items-center gap-2">
-                    <Mail className="size-4 shrink-0" aria-hidden />
-                    Copy sent to {lastDispensed.emailedTo}
+            {selfClaimQr ? (
+              <>
+                <CardHeader className="gap-2.5 pt-(--card-spacing)">
+                  <span className="eyebrow text-sm text-muted-foreground">
+                    One-time self-claim
                   </span>
-                ) : null}
-              </div>
-              <Button
-                ref={addAnotherRef}
-                variant="secondary"
-                size="lg"
-                className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
-                onClick={resetToForm}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    resetToForm();
-                  }
-                }}
-              >
-                <UserPlus data-icon="inline-start" />
-                Add another attendee
-              </Button>
-            </CardContent>
+                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+                    {event.name}
+                  </CardTitle>
+                  <CardDescription className="text-base leading-relaxed">
+                    {effectiveSelfClaimState === "used"
+                      ? "This QR code has been used and can no longer be scanned."
+                      : effectiveSelfClaimState === "revoked"
+                        ? "This QR code was revoked and can no longer be used."
+                        : effectiveSelfClaimState === "expired"
+                          ? "This QR code expired without being claimed."
+                          : byHandle
+                            ? "Have the attendee scan to enter their X handle and claim a code."
+                            : "Have the attendee scan to enter their email and claim a code."}
+                  </CardDescription>
+                  {selfClaimQr.codeType ? (
+                    <div className="text-sm text-muted-foreground">
+                      Code set:{" "}
+                      <span className="font-medium text-foreground">
+                        {selfClaimQr.codeType}
+                      </span>
+                    </div>
+                  ) : null}
+                </CardHeader>
+                <CardContent className="flex flex-col items-center gap-6 py-(--card-spacing)">
+                  {effectiveSelfClaimState === "used" ? (
+                    <div className="flex w-full flex-col items-center gap-3 rounded-xl border border-border bg-muted/40 px-6 py-8 text-center">
+                      <CheckCircle2
+                        className="size-10 text-emerald-600 dark:text-emerald-400"
+                        aria-hidden
+                      />
+                      <div className="text-lg font-semibold">
+                        Code claimed
+                      </div>
+                      {selfClaimStatus?.claimedBy ? (
+                        <div className="font-mono text-base break-all text-foreground">
+                          {selfClaimStatus.claimedBy}
+                        </div>
+                      ) : null}
+                      <p className="text-sm text-muted-foreground">
+                        {byHandle
+                          ? "Code shown on their phone. QR code invalidated."
+                          : "Code shown on their phone and emailed. QR code invalidated."}
+                      </p>
+                    </div>
+                  ) : effectiveSelfClaimState === "expired" ||
+                    effectiveSelfClaimState === "revoked" ? (
+                    <div className="flex w-full flex-col items-center gap-3 rounded-xl border border-dashed border-border-strong bg-muted/30 px-6 py-8 text-center">
+                      {effectiveSelfClaimState === "revoked" ? (
+                        <Ban
+                          className="size-10 text-muted-foreground"
+                          aria-hidden
+                        />
+                      ) : (
+                        <Clock
+                          className="size-10 text-muted-foreground"
+                          aria-hidden
+                        />
+                      )}
+                      <div className="text-lg font-semibold">
+                        {effectiveSelfClaimState === "revoked"
+                          ? "QR code revoked"
+                          : "QR code expired"}
+                      </div>
+                      <p className="text-sm text-muted-foreground">
+                        Generate a fresh one-time QR code for the next attendee.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
+                        {selfClaimUrl ? (
+                          <QRCodeSVG
+                            value={selfClaimUrl}
+                            size={260}
+                            marginSize={0}
+                            fgColor="currentColor"
+                            bgColor="transparent"
+                            className="h-auto w-full"
+                            aria-label="One-time QR code for attendee self-claim"
+                          />
+                        ) : (
+                          <Skeleton className="aspect-square w-full" />
+                        )}
+                      </div>
+                      <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
+                        <span>
+                          Single-use link · expires in{" "}
+                          <span className="font-mono font-medium text-foreground">
+                            {formatCountdown(remainingSelfClaimMs)}
+                          </span>
+                        </span>
+                        <span>Waiting for attendee to claim…</span>
+                      </div>
+                    </>
+                  )}
+                  <div className="flex w-full flex-col gap-3">
+                    <Button
+                      ref={addAnotherRef}
+                      variant={
+                        effectiveSelfClaimState === "active"
+                          ? "secondary"
+                          : "default"
+                      }
+                      size="lg"
+                      className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                      disabled={event.soldOut || generatingQr}
+                      aria-busy={generatingQr}
+                      onClick={() =>
+                        handleGenerateSelfClaimQr(selfClaimQr.codeType)
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          resetToForm();
+                        }
+                      }}
+                    >
+                      {generatingQr ? (
+                        <>
+                          <Spinner data-icon="inline-start" />
+                          Generating QR...
+                        </>
+                      ) : (
+                        <>
+                          <RefreshCw data-icon="inline-start" />
+                          {effectiveSelfClaimState === "used"
+                            ? "Generate next QR"
+                            : "Generate new QR"}
+                        </>
+                      )}
+                    </Button>
+                    <div className="flex gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        className="h-12 flex-1 text-base [&_svg:not([class*='size-'])]:size-4"
+                        onClick={resetToForm}
+                      >
+                        <ArrowLeft data-icon="inline-start" />
+                        Back to walk-up
+                      </Button>
+                      {effectiveSelfClaimState === "active" ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="lg"
+                          className="h-12 text-base [&_svg:not([class*='size-'])]:size-4"
+                          disabled={revokingQr}
+                          onClick={handleRevokeSelfClaimQr}
+                        >
+                          <Ban data-icon="inline-start" />
+                          {revokingQr ? "Revoking..." : "Revoke"}
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                </CardContent>
+              </>
+            ) : (
+              <>
+                <CardHeader className="gap-2.5 pt-(--card-spacing)">
+                  <span className="eyebrow text-sm text-muted-foreground">
+                    Scan to pick up
+                  </span>
+                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+                    {event.name}
+                  </CardTitle>
+                  {lastDispensed ? (
+                    <CardDescription className="text-base leading-relaxed">
+                      {lastDispensed.alreadyClaimed
+                        ? `${lastDispensed.email} already claimed ${lastDispensed.codeCount === 1 ? "a code" : "codes"}. Scan to view it on their phone.`
+                        : lastDispensed.emailedTo
+                          ? `Emailed to ${lastDispensed.emailedTo}. Scan for instant pickup on their phone.`
+                          : `Code dispensed for ${lastDispensed.email}. Scan for instant pickup on their phone.`}
+                    </CardDescription>
+                  ) : null}
+                </CardHeader>
+                <CardContent className="flex flex-col items-center gap-6 py-(--card-spacing)">
+                  <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
+                    {pickupUrl ? (
+                      <QRCodeSVG
+                        value={pickupUrl}
+                        size={260}
+                        marginSize={0}
+                        fgColor="currentColor"
+                        bgColor="transparent"
+                        className="h-auto w-full"
+                        aria-label="One-time QR code for attendee pickup"
+                      />
+                    ) : (
+                      <Skeleton className="aspect-square w-full" />
+                    )}
+                  </div>
+                  <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
+                    <span>One-time pickup link · no sign-in required</span>
+                    {lastDispensed?.emailedTo ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Mail className="size-4 shrink-0" aria-hidden />
+                        Copy sent to {lastDispensed.emailedTo}
+                      </span>
+                    ) : null}
+                  </div>
+                  <Button
+                    ref={addAnotherRef}
+                    variant="secondary"
+                    size="lg"
+                    className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                    onClick={resetToForm}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        resetToForm();
+                      }
+                    }}
+                  >
+                    <UserPlus data-icon="inline-start" />
+                    Add another attendee
+                  </Button>
+                </CardContent>
+              </>
+            )}
           </Card>
         </div>
       </div>

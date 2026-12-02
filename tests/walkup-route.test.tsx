@@ -43,6 +43,12 @@ vi.mock("../components/PickupPage", () => ({
   default: ({ token }: { token: string }) => <div data-pickup-token={token} />,
 }));
 
+vi.mock("../components/WalkUpSelfClaimPage", () => ({
+  default: ({ token }: { token: string }) => (
+    <div data-self-claim-token={token} />
+  ),
+}));
+
 vi.mock("../components/ProfileMenu", () => ({
   default: () => <div data-profile-menu="true" />,
 }));
@@ -211,6 +217,7 @@ test("proxy.ts protects /wu and /wu/<slug> without intercepting public /wu-* eve
   expect(isAdminRoute(req("/wu-meetup"))).toBe(false);
   expect(isAdminRoute(req("/wu-meetup/qr"))).toBe(false);
   expect(isAdminRoute(req("/pickup/abc123"))).toBe(false);
+  expect(isAdminRoute(req("/claim/abc123"))).toBe(false);
 });
 
 test("/pickup/[token] renders PickupPage with the route token", async () => {
@@ -219,6 +226,18 @@ test("/pickup/[token] renders PickupPage with the route token", async () => {
     await CodePickupPage({ params: Promise.resolve({ token: "tok_abc123" }) }),
   );
   expect(html).toContain('data-pickup-token="tok_abc123"');
+});
+
+test("/claim/[token] renders WalkUpSelfClaimPage with the route token", async () => {
+  const { default: WalkUpSelfClaimRoutePage } = await import(
+    "../app/claim/[token]/page"
+  );
+  const html = renderToStaticMarkup(
+    await WalkUpSelfClaimRoutePage({
+      params: Promise.resolve({ token: "self_tok_123" }),
+    }),
+  );
+  expect(html).toContain('data-self-claim-token="self_tok_123"');
 });
 
 test("WalkUpLayout renders minimal chrome with logo, profile menu, and footer but no admin nav links", async () => {
