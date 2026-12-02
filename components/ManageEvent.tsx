@@ -1367,7 +1367,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
             ) : null}
             <CooldownSection
               eventId={id}
-              enabled={canManage && !isSelfEnrolling}
+              enabled={canManage}
               pluralLabel={labels.plural}
               onSetWaived={(args) => setCooldownWaived(args)}
             />
