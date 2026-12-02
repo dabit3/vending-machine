@@ -3,7 +3,9 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { adminEmailStatus, requireAdmin, requireEventAdmin } from "./admins";
 import {
+  blacklistedKeySet,
   isBlacklisted,
+  isInBlacklistSet,
   legacyBlacklistedCanonicals,
   recordBlacklistHit,
 } from "./blacklist";
@@ -14,7 +16,7 @@ import {
   canonicalIdentityKey,
   normalizeIdentityKey,
 } from "../lib/attendee-identity";
-import { claimHistory } from "./claimCooldown";
+import { claimHistory, claimHistoryUnlessClaimedInEvent } from "./claimCooldown";
 import { paginationOptsValidator } from "convex/server";
 import { hasAllowedDomains } from "../lib/allowed-domains";
 
@@ -360,20 +362,18 @@ export const listCooldowns = query({
         ...args.paginationOpts,
         numItems: Math.min(args.paginationOpts.numItems, COOLDOWN_PAGE_SIZE),
       });
-    const legacyBlacklist = await legacyBlacklistedCanonicals(ctx);
+    const blacklistSet = await blacklistedKeySet(ctx);
     const entries = await Promise.all(
       result.page.map(async (row) => {
         if (row.blockedAt !== undefined) return null;
-        const claimedHere = await ctx.db
-          .query("codes")
-          .withIndex("by_event_claimedBy", (q) =>
-            q.eq("eventId", args.eventId).eq("claimedBy", row.email)
-          )
-          .first();
-        if (claimedHere) return null;
-        if (await isBlacklisted(ctx, row.email, legacyBlacklist)) return null;
+        if (isInBlacklistSet(blacklistSet, row.email)) return null;
         const waived = row.cooldownWaivedAt !== undefined;
-        const history = await claimHistory(ctx, row.email);
+        const history = await claimHistoryUnlessClaimedInEvent(
+          ctx,
+          args.eventId,
+          row.email
+        );
+        if (!history) return null;
         if (history.eligibleAt === undefined && !waived) return null;
         return {
           id: row._id,
@@ -394,7 +394,7 @@ export const listCooldowns = query({
     return { ...result, page };
   },
 });
-export const COOLDOWN_PAGE_SIZE = 100;
+export const COOLDOWN_PAGE_SIZE = 25;
 
 // Lets a listed attendee claim from this event despite the cross-event
 // limit of 2 codes every 60 days. Scoped to this event's participant row,

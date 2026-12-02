@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import {
+  Component,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -75,7 +83,7 @@ import { cooldownNotice } from "@/lib/claim-cooldown";
 import { daysSinceEventEnded } from "@/lib/event-date";
 import { getStockStatus } from "@/lib/event-health";
 
-const COOLDOWN_PAGE_SIZE = 100;
+const COOLDOWN_PAGE_SIZE = 25;
 const LIST_PAGE_SIZE = 50;
 const FILTERED_EMAIL_SCAN_SIZE = 500;
 const EXPORT_PAGE_SIZE = 100;
@@ -166,11 +174,6 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const flagged = useQuery(
     api.emails.listFlagged,
     canManage ? { eventId: id } : "skip"
-  );
-  const cooldowns = usePaginatedQuery(
-    api.emails.listCooldowns,
-    canManage ? { eventId: id } : "skip",
-    { initialNumItems: COOLDOWN_PAGE_SIZE }
   );
   const blacklistHits = useQuery(
     api.blacklist.listHits,
@@ -1362,88 +1365,12 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                 </AlertDialog>
               </div>
             ) : null}
-            {cooldowns.results.length > 0 ||
-            cooldowns.status === "CanLoadMore" ? (
-              <section
-                aria-label="Waiting to claim again"
-                className="mb-4 flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3"
-              >
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  <Hourglass className="size-4 text-amber-500" aria-hidden />
-                  Waiting to claim again
-                  <Badge variant="secondary">
-                    {cooldowns.results.length}
-                    {cooldowns.status === "CanLoadMore" ? "+" : ""}
-                  </Badge>
-                </p>
-                <p className="text-xs text-muted-dim">
-                  These {labels.plural} are on the list but hit the limit of 2
-                  codes every 60 days. They already have credits from those
-                  claims. Allow claim lets someone claim from this event
-                  anyway and stays on until they claim here or you undo it.
-                </p>
-                <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-                  {cooldowns.results.map((c) => (
-                    <li
-                      key={c.email}
-                      className="flex items-center justify-between gap-3 rounded-md bg-background px-3 py-2"
-                    >
-                      <span className="flex min-w-0 flex-col gap-0.5">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm">{c.email}</span>
-                          {c.waived ? (
-                            <Badge className="shrink-0 text-[10px]">
-                              Allowed
-                            </Badge>
-                          ) : null}
-                        </span>
-                        <span className="text-xs text-muted-dim">
-                          {c.waived && c.eligibleAt === undefined
-                            ? "Their 60-day limit has lifted on its own, so Undo only removes the allowance"
-                            : cooldownNotice(c)}
-                        </span>
-                      </span>
-                      <Button
-                        variant={c.waived ? "ghost" : "outline"}
-                        size="xs"
-                        className="shrink-0"
-                        onClick={async () => {
-                          try {
-                            await setCooldownWaived({
-                              id: c.id,
-                              waived: !c.waived,
-                            });
-                            toast.success(
-                              !c.waived
-                                ? `${c.email} can claim from this event`
-                                : c.eligibleAt === undefined
-                                  ? `Allowance removed for ${c.email}`
-                                  : `${c.email} must wait again`
-                            );
-                          } catch (err) {
-                            toast.error(mutationError(err, "Could not update"));
-                          }
-                        }}
-                      >
-                        {c.waived ? "Undo" : "Allow claim"}
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-                {cooldowns.status === "CanLoadMore" ? (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="self-start"
-                    onClick={() => cooldowns.loadMore(COOLDOWN_PAGE_SIZE)}
-                  >
-                    Check more {labels.plural}
-                  </Button>
-                ) : cooldowns.status === "LoadingMore" ? (
-                  <p className="text-xs text-muted-dim">Checking…</p>
-                ) : null}
-              </section>
-            ) : null}
+            <CooldownSection
+              eventId={id}
+              enabled={canManage}
+              pluralLabel={labels.plural}
+              onSetWaived={(args) => setCooldownWaived(args)}
+            />
             <RowList
               fill
               items={visibleEmails?.map((e) => {
@@ -3518,5 +3445,175 @@ function EventDetailsForm({
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+class CooldownErrorBoundary extends Component<
+  { children: ReactNode; resetKey: string },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error("Failed to load cooldowns banner:", error);
+  }
+
+  componentDidUpdate(prevProps: { resetKey: string }) {
+    if (prevProps.resetKey !== this.props.resetKey && this.state.hasError) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <Alert className="mb-4">
+          <AlertTriangle />
+          <AlertTitle>Couldn&apos;t load waiting list</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              The 60-day cooldown check hit an error. The rest of this event
+              still works normally.
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              onClick={() => this.setState({ hasError: false })}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function CooldownSection({
+  eventId,
+  enabled,
+  pluralLabel,
+  onSetWaived,
+}: {
+  eventId: Id<"events">;
+  enabled: boolean;
+  pluralLabel: string;
+  onSetWaived: (args: { id: Id<"emails">; waived: boolean }) => Promise<unknown>;
+}) {
+  if (!enabled) return null;
+  return (
+    <CooldownErrorBoundary resetKey={eventId}>
+      <CooldownSectionInner
+        eventId={eventId}
+        pluralLabel={pluralLabel}
+        onSetWaived={onSetWaived}
+      />
+    </CooldownErrorBoundary>
+  );
+}
+
+function CooldownSectionInner({
+  eventId,
+  pluralLabel,
+  onSetWaived,
+}: {
+  eventId: Id<"events">;
+  pluralLabel: string;
+  onSetWaived: (args: { id: Id<"emails">; waived: boolean }) => Promise<unknown>;
+}) {
+  const cooldowns = usePaginatedQuery(
+    api.emails.listCooldowns,
+    { eventId },
+    { initialNumItems: COOLDOWN_PAGE_SIZE }
+  );
+
+  if (cooldowns.results.length === 0 && cooldowns.status !== "CanLoadMore") {
+    return null;
+  }
+
+  return (
+    <section
+      aria-label="Waiting to claim again"
+      className="mb-4 flex flex-col gap-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-3"
+    >
+      <p className="flex items-center gap-2 text-sm font-medium">
+        <Hourglass className="size-4 text-amber-500" aria-hidden />
+        Waiting to claim again
+        <Badge variant="secondary">
+          {cooldowns.results.length}
+          {cooldowns.status === "CanLoadMore" ? "+" : ""}
+        </Badge>
+      </p>
+      <p className="text-xs text-muted-dim">
+        These {pluralLabel} are on the list but hit the limit of 2 codes every
+        60 days. They already have credits from those claims. Allow claim lets
+        someone claim from this event anyway and stays on until they claim here
+        or you undo it.
+      </p>
+      <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
+        {cooldowns.results.map((c) => (
+          <li
+            key={c.email}
+            className="flex items-center justify-between gap-3 rounded-md bg-background px-3 py-2"
+          >
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-sm">{c.email}</span>
+                {c.waived ? (
+                  <Badge className="shrink-0 text-[10px]">Allowed</Badge>
+                ) : null}
+              </span>
+              <span className="text-xs text-muted-dim">
+                {c.waived && c.eligibleAt === undefined
+                  ? "Their 60-day limit has lifted on its own, so Undo only removes the allowance"
+                  : cooldownNotice(c)}
+              </span>
+            </span>
+            <Button
+              variant={c.waived ? "ghost" : "outline"}
+              size="xs"
+              className="shrink-0"
+              onClick={async () => {
+                try {
+                  await onSetWaived({
+                    id: c.id,
+                    waived: !c.waived,
+                  });
+                  toast.success(
+                    !c.waived
+                      ? `${c.email} can claim from this event`
+                      : c.eligibleAt === undefined
+                        ? `Allowance removed for ${c.email}`
+                        : `${c.email} must wait again`
+                  );
+                } catch (err) {
+                  toast.error(mutationError(err, "Could not update"));
+                }
+              }}
+            >
+              {c.waived ? "Undo" : "Allow claim"}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {cooldowns.status === "CanLoadMore" ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => cooldowns.loadMore(COOLDOWN_PAGE_SIZE)}
+        >
+          Check more {pluralLabel}
+        </Button>
+      ) : cooldowns.status === "LoadingMore" ? (
+        <p className="text-xs text-muted-dim">Checking…</p>
+      ) : null}
+    </section>
   );
 }
