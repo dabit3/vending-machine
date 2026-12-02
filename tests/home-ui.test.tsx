@@ -210,6 +210,15 @@ test("latest managed events render below Starred and above Your events, linking 
   expect(html).toContain('href="/admin/events/m3"');
   expect(html).toContain('href="/admin/events/m2"');
   expect(html).toContain('href="/admin/events/m1"');
+  // Mobile/touch walk-up claim links appear on Latest events you manage cards
+  // and hide only on desktop mouse devices (lg + pointer: fine) so wide
+  // foldables like iPhone Duo keep them.
+  expect(html).toContain('href="/wu/m3"');
+  expect(html).toContain('href="/wu/m2"');
+  expect(html).toContain('href="/wu/m1"');
+  expect(html).toContain('aria-label="Walk-up claim for Newest managed"');
+  expect(html).toContain("lg:pointer-fine:hidden");
+  expect(html).not.toContain('href="/wu/upcoming"');
   expect(html).toContain('aria-pressed="false" aria-label="Star Newest managed"');
 });
 
