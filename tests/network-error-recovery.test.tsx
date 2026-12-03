@@ -111,6 +111,15 @@ describe("transient network error classification", () => {
     expect(
       isTransientNetworkError(new Error("net::ERR_NETWORK_CHANGED"))
     ).toBe(true);
+    // Truncated React Flight / RSC stream (prod #412 and dev "Connection closed.").
+    expect(
+      isTransientNetworkError(
+        new Error(
+          "Minified React error #412; visit https://react.dev/errors/412 for the full message."
+        )
+      )
+    ).toBe(true);
+    expect(isTransientNetworkError(new Error("Connection closed."))).toBe(true);
 
     // Wrapped cause.
     expect(
