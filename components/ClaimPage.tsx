@@ -330,7 +330,8 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
     }
   }
 
-  async function copyCode(code: string) {
+  // `slot` identifies the button, since preview codes share one placeholder.
+  async function copyCode(code: string, slot: string) {
     const ok = await copyText(code);
     if (!ok) {
       toast.error("Couldn't copy automatically", {
@@ -338,10 +339,10 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
       });
       return;
     }
-    setCopied(code);
+    setCopied(slot);
     toast.success("Code copied to clipboard");
     setTimeout(
-      () => setCopied((current) => (current === code ? null : current)),
+      () => setCopied((current) => (current === slot ? null : current)),
       2000,
     );
   }
@@ -1304,14 +1305,16 @@ function IncludedCodes({
 
 function CopyCodeButton({
   code,
+  slot,
   copied,
   onCopy,
   label = "Copy code",
   className,
 }: {
   code: string;
-  copied: boolean;
-  onCopy: (code: string) => void;
+  slot: string;
+  copied: string | null;
+  onCopy: (code: string, slot: string) => void;
   label?: string;
   className?: string;
 }) {
@@ -1320,9 +1323,9 @@ function CopyCodeButton({
       variant="brand"
       size="lg"
       className={className}
-      onClick={() => onCopy(code)}
+      onClick={() => onCopy(code, slot)}
     >
-      {copied ? (
+      {copied === slot ? (
         <>
           <Check
             data-icon="inline-start"
@@ -1381,7 +1384,7 @@ function Receipt({
   collecting: boolean;
   onCollect: () => void;
   copied: string | null;
-  onCopy: (code: string) => void;
+  onCopy: (code: string, slot: string) => void;
   onShare: (codes: ClaimedCode[]) => void;
 }) {
   const single = codes.length === 1 ? codes[0] : null;
@@ -1489,7 +1492,8 @@ function Receipt({
                   </div>
                   <CopyCodeButton
                     code={item.code}
-                    copied={copied === item.code}
+                    slot={`${index}-${item.code}`}
+                    copied={copied}
                     onCopy={onCopy}
                     label={
                       item.codeType ? `Copy ${item.codeType} code` : "Copy code"
@@ -1540,7 +1544,8 @@ function Receipt({
             <div className="flex flex-col gap-2 sm:flex-row">
               <CopyCodeButton
                 code={single.code}
-                copied={copied === single.code}
+                slot={`single-${single.code}`}
+                copied={copied}
                 onCopy={onCopy}
                 className="sm:flex-1"
               />
