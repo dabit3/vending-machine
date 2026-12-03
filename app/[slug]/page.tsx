@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ClaimPage from "@/components/ClaimPage";
 import { getAppName } from "@/lib/app-name";
-import { lookupEventMeta } from "@/lib/event-meta";
+import { eventOgImage, lookupEventMeta } from "@/lib/event-meta";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -23,12 +23,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { event } = result;
   const title = `${event.name} · ${getAppName()}`;
   const description = event.description ?? "Sign in to claim your credits.";
+  const image = eventOgImage(slug, event);
   return {
     title,
     description,
     robots: NOINDEX_ROBOTS,
-    openGraph: { title, description, url: `/${slug}` },
-    twitter: { card: "summary_large_image", title, description },
+    openGraph: { title, description, url: `/${slug}`, images: [image] },
+    twitter: { card: "summary_large_image", title, description, images: [image] },
   };
 }
 

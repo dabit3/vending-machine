@@ -1,5 +1,4 @@
 import { ImageResponse } from "next/og";
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { APP_URL, getAppName } from "@/lib/app-name";
@@ -33,13 +32,6 @@ export type OgCard = {
   subtitle: string;
 };
 
-export function ogCardVersion(card: OgCard): string {
-  return createHash("sha256")
-    .update(JSON.stringify([card.eyebrow, card.title, card.subtitle]))
-    .digest("hex")
-    .slice(0, 12);
-}
-
 export function homeCard(): OgCard {
   return {
     eyebrow: `${process.env.NEXT_PUBLIC_IS_DEVIN ? "Devin " : ""}Event credit distribution`,
@@ -56,7 +48,10 @@ function titleSize(title: string) {
   return 64;
 }
 
-export function renderOgImage(card: OgCard) {
+export function renderOgImage(
+  card: OgCard,
+  options?: { headers?: HeadersInit },
+) {
   return new ImageResponse(
     (
       <div
@@ -169,6 +164,7 @@ export function renderOgImage(card: OgCard) {
     ),
     {
       ...OG_SIZE,
+      headers: options?.headers,
       fonts: [
         { name: "Geist", data: headingFont, weight: 600, style: "normal" },
         { name: "Geist", data: bodyFont, weight: 400, style: "normal" },
