@@ -1,0 +1,355 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, test, vi } from "vitest";
+
+type Effect = () => void | (() => void);
+const hookState = vi.hoisted(() => ({
+  effects: [] as Effect[],
+}));
+
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useEffect: (effect: Effect) => {
+    hookState.effects.push(effect);
+  },
+}));
+
+import EventError from "../app/[slug]/error";
+import AppError from "../app/error";
+import {
+  NETWORK_RETRY_DELAYS_MS,
+  clearNetworkErrorRecoveryState,
+  isChunkLoadError,
+  isTransientNetworkError,
+  planNetworkErrorRecovery,
+  resetNetworkRecoveryForTests,
+} from "../lib/network-error-recovery";
+
+function makeMemoryStorage() {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+  };
+}
+
+function makeFakeWindow(options: {
+  pathname: string;
+  storage?: ReturnType<typeof makeMemoryStorage>;
+  reload?: ReturnType<typeof vi.fn>;
+}) {
+  const listeners = new Map<string, Set<() => void>>();
+  const timers: Array<{ id: number; delay: number; fn: () => void; cleared: boolean }> = [];
+  let nextTimerId = 1;
+
+  const win = {
+    location: {
+      href: `https://trydevin.ai${options.pathname}`,
+      origin: "https://trydevin.ai",
+      pathname: options.pathname,
+      reload: options.reload ?? vi.fn(),
+    },
+    sessionStorage: options.storage ?? makeMemoryStorage(),
+    addEventListener: (event: string, listener: () => void) => {
+      let set = listeners.get(event);
+      if (!set) {
+        set = new Set();
+        listeners.set(event, set);
+      }
+      set.add(listener);
+    },
+    removeEventListener: (event: string, listener: () => void) => {
+      listeners.get(event)?.delete(listener);
+    },
+    setTimeout: (fn: () => void, delay: number) => {
+      const id = nextTimerId++;
+      timers.push({ id, delay, fn, cleared: false });
+      return id;
+    },
+    clearTimeout: (id: number) => {
+      const entry = timers.find((t) => t.id === id);
+      if (entry) entry.cleared = true;
+    },
+    dispatchEvent: (event: string) => {
+      for (const listener of listeners.get(event) ?? []) {
+        listener();
+      }
+    },
+    timers,
+  };
+
+  return win;
+}
+
+afterEach(() => {
+  hookState.effects = [];
+  resetNetworkRecoveryForTests();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("transient network error classification", () => {
+  test("recognizes browser network and chunk-load errors without false positives", () => {
+    // Exact production Chromium ReadableStream error on /laravel-rust.
+    expect(isTransientNetworkError(new TypeError("network error"))).toBe(true);
+    expect(isTransientNetworkError(new TypeError("Failed to fetch"))).toBe(true);
+    expect(isTransientNetworkError(new TypeError("Load failed"))).toBe(true);
+    expect(
+      isTransientNetworkError(
+        new TypeError("NetworkError when attempting to fetch resource.")
+      )
+    ).toBe(true);
+    expect(
+      isTransientNetworkError(
+        new Error("The Internet connection appears to be offline.")
+      )
+    ).toBe(true);
+    expect(
+      isTransientNetworkError(new Error("net::ERR_NETWORK_CHANGED"))
+    ).toBe(true);
+
+    // Wrapped cause.
+    expect(
+      isTransientNetworkError(
+        new Error("Route fetch failed", { cause: new TypeError("network error") })
+      )
+    ).toBe(true);
+
+    // Chunk load / stale deployment errors.
+    const chunkErr = Object.assign(new Error("Loading chunk 412 failed."), {
+      name: "ChunkLoadError",
+    });
+    expect(isChunkLoadError(chunkErr)).toBe(true);
+    expect(isTransientNetworkError(chunkErr)).toBe(true);
+    expect(
+      isChunkLoadError(
+        new Error("Failed to fetch dynamically imported module: /_next/static/chunks/app.js")
+      )
+    ).toBe(true);
+
+    // Non-network errors must NOT be classified as transient network errors.
+    expect(isTransientNetworkError(new Error("Boom"))).toBe(false);
+    expect(isTransientNetworkError(new Error("Minified React error #301"))).toBe(
+      false
+    );
+    expect(
+      isTransientNetworkError(new Error("The object can not be found here."))
+    ).toBe(false);
+    expect(isTransientNetworkError(null)).toBe(false);
+
+    // Server errors carry a digest and must never be masked as client network drops.
+    const serverErr = Object.assign(new Error("network error"), {
+      digest: "server-digest-123",
+    });
+    expect(isTransientNetworkError(serverErr)).toBe(false);
+    expect(isChunkLoadError(serverErr)).toBe(false);
+  });
+});
+
+describe("network error recovery planning", () => {
+  test("schedules bounded backoff retries per path and is idempotent per error instance", () => {
+    const storage = makeMemoryStorage();
+    const firstErr = new TypeError("network error");
+
+    const plan1 = planNetworkErrorRecovery(firstErr, {
+      pathname: "/laravel-rust",
+      now: 1_000,
+      online: true,
+      storage,
+    });
+    expect(plan1).toEqual({
+      action: "retry",
+      delayMs: NETWORK_RETRY_DELAYS_MS[0],
+      attempt: 1,
+      maxAttempts: NETWORK_RETRY_DELAYS_MS.length,
+    });
+
+    // Strict Mode double-effect with the same error instance does not burn an attempt.
+    expect(
+      planNetworkErrorRecovery(firstErr, {
+        pathname: "/laravel-rust",
+        now: 1_010,
+        online: true,
+        storage,
+      })
+    ).toEqual(plan1);
+
+    // Second failure within window gets the next backoff delay.
+    const secondErr = new TypeError("network error");
+    expect(
+      planNetworkErrorRecovery(secondErr, {
+        pathname: "/laravel-rust",
+        now: 2_000,
+        online: true,
+        storage,
+      })
+    ).toEqual({
+      action: "retry",
+      delayMs: NETWORK_RETRY_DELAYS_MS[1],
+      attempt: 2,
+      maxAttempts: NETWORK_RETRY_DELAYS_MS.length,
+    });
+
+    // Third failure within window stops auto-retrying.
+    const thirdErr = new TypeError("network error");
+    expect(
+      planNetworkErrorRecovery(thirdErr, {
+        pathname: "/laravel-rust",
+        now: 4_500,
+        online: true,
+        storage,
+      })
+    ).toEqual({ action: "exhausted" });
+
+    // Manual retry clears the budget so recovery can run fresh.
+    clearNetworkErrorRecoveryState({ pathname: "/laravel-rust", storage });
+    const afterManual = new TypeError("network error");
+    expect(
+      planNetworkErrorRecovery(afterManual, {
+        pathname: "/laravel-rust",
+        now: 5_000,
+        online: true,
+        storage,
+      })
+    ).toMatchObject({ action: "retry", attempt: 1 });
+  });
+
+  test("waits for online event when browser is offline and reloads once on ChunkLoadError", () => {
+    const storage = makeMemoryStorage();
+    expect(
+      planNetworkErrorRecovery(new TypeError("network error"), {
+        pathname: "/laravel-rust",
+        now: 1_000,
+        online: false,
+        storage,
+      })
+    ).toEqual({ action: "wait_online" });
+
+    const chunk1 = new Error("Loading chunk 99 failed");
+    expect(
+      planNetworkErrorRecovery(chunk1, {
+        pathname: "/laravel-rust",
+        now: 2_000,
+        online: true,
+        storage,
+      })
+    ).toEqual({ action: "reload" });
+
+    // Second chunk error within cooldown does not reload-loop; falls back to retry.
+    const chunk2 = new Error("Loading chunk 99 failed");
+    expect(
+      planNetworkErrorRecovery(chunk2, {
+        pathname: "/laravel-rust",
+        now: 5_000,
+        online: true,
+        storage,
+      })
+    ).toMatchObject({ action: "retry", attempt: 1 });
+  });
+});
+
+describe("event page route boundary network recovery", () => {
+  test("reproduces /laravel-rust network error: shows inline notice, auto-retries without crash alert, and reports only after retries exhaust", () => {
+    const storage = makeMemoryStorage();
+    const reload = vi.fn();
+    const win = makeFakeWindow({
+      pathname: "/laravel-rust",
+      storage,
+      reload,
+    });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+
+    // Attempt 1: transient "network error" on /laravel-rust.
+    const err1 = new TypeError("network error");
+    const retry1 = vi.fn();
+    hookState.effects = [];
+    const html = renderToStaticMarkup(<EventError error={err1} retry={retry1} />);
+
+    // Renders a compact inline notice rather than the route crash screen.
+    expect(html).toContain("Reconnecting…");
+    expect(html).toContain("Try now");
+    expect(html).not.toContain("Something went wrong");
+
+    const cleanups1 = hookState.effects.map((fn) => fn());
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(win.timers).toHaveLength(1);
+    expect(win.timers[0].delay).toBe(NETWORK_RETRY_DELAYS_MS[0]);
+
+    // Timer fires and calls Next.js retry() to recover the event page.
+    win.timers[0].fn();
+    expect(retry1).toHaveBeenCalledTimes(1);
+    cleanups1.forEach((c) => c?.());
+
+    // Attempt 2: still failing -> schedules second retry, still no alert.
+    const err2 = new TypeError("network error");
+    const retry2 = vi.fn();
+    hookState.effects = [];
+    renderToStaticMarkup(<EventError error={err2} retry={retry2} />);
+    const cleanups2 = hookState.effects.map((fn) => fn());
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(win.timers).toHaveLength(2);
+    expect(win.timers[1].delay).toBe(NETWORK_RETRY_DELAYS_MS[1]);
+    win.timers[1].fn();
+    expect(retry2).toHaveBeenCalledTimes(1);
+    cleanups2.forEach((c) => c?.());
+
+    // Attempt 3: retries exhausted while online -> reports error once and still recovers on online event.
+    const err3 = new TypeError("network error");
+    const retry3 = vi.fn();
+    hookState.effects = [];
+    renderToStaticMarkup(<EventError error={err3} retry={retry3} />);
+    hookState.effects.forEach((fn) => fn());
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(win.timers).toHaveLength(2); // No more automatic timers.
+
+    // When connectivity returns, the online listener triggers retry().
+    win.dispatchEvent("online");
+    expect(retry3).toHaveBeenCalledTimes(1);
+  });
+
+  test("waits for reconnect without alerting when visitor is offline", () => {
+    const win = makeFakeWindow({ pathname: "/laravel-rust" });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: false, sendBeacon });
+
+    const err = new TypeError("network error");
+    const retry = vi.fn();
+    hookState.effects = [];
+    renderToStaticMarkup(<AppError error={err} retry={retry} />);
+    hookState.effects.forEach((fn) => fn());
+
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(win.timers).toHaveLength(0);
+
+    win.dispatchEvent("online");
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  test("reloads once on ChunkLoadError without firing a crash alert", () => {
+    const reload = vi.fn();
+    const win = makeFakeWindow({ pathname: "/laravel-rust", reload });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+
+    const chunkErr = Object.assign(new Error("Loading chunk 77 failed"), {
+      name: "ChunkLoadError",
+    });
+    hookState.effects = [];
+    renderToStaticMarkup(<EventError error={chunkErr} retry={() => {}} />);
+    hookState.effects.forEach((fn) => fn());
+
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sendBeacon).not.toHaveBeenCalled();
+  });
+});
