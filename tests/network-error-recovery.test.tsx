@@ -403,6 +403,55 @@ describe("event page route boundary network recovery", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  test("early online event whose immediate probe fails still schedules backoff retries instead of exhausting", async () => {
+    const storage = makeMemoryStorage();
+    const win = makeFakeWindow({ pathname: "/laravel-rust", storage });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      // Attempt 1 timer probe fails -> schedules attempt 2 (final timer).
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      // Early `online` event probe fails (e.g. Wi-Fi up before DNS).
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      // Backoff retry after `online` succeeds.
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ version: "v1" }), { status: 200 })
+      );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const err = new TypeError("network error");
+    const retry = vi.fn();
+    hookState.effects = [];
+    renderToStaticMarkup(<EventError error={err} retry={retry} />);
+    const cleanups = hookState.effects.map((fn) => fn());
+
+    // Attempt 1 fails -> attempt 2 timer is now scheduled.
+    win.timers[0].fn();
+    await flushAsync();
+    expect(win.timers).toHaveLength(2);
+    expect(retry).not.toHaveBeenCalled();
+
+    // Browser fires `online` before attempt 2 runs, and the immediate probe fails.
+    win.dispatchEvent("online");
+    await flushAsync();
+    expect(win.timers[1].cleared).toBe(true);
+    expect(retry).not.toHaveBeenCalled();
+    expect(sendBeacon).not.toHaveBeenCalled();
+    // A fresh backoff retry is scheduled instead of giving up.
+    expect(win.timers).toHaveLength(3);
+    expect(win.timers[2].delay).toBe(NETWORK_RETRY_DELAYS_MS[0]);
+
+    // Backoff retry probe succeeds -> recovers via retry().
+    win.timers[2].fn();
+    await flushAsync();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(sendBeacon).not.toHaveBeenCalled();
+    cleanups.forEach((c) => c?.());
+  });
+
   test("reloads once on ChunkLoadError without firing a crash alert", () => {
     const reload = vi.fn();
     const win = makeFakeWindow({ pathname: "/laravel-rust", reload });

@@ -120,6 +120,7 @@ export default function RouteErrorFallback({
 
       const handleOnline = () => {
         clearScheduledTimer();
+        clearNetworkErrorRecoveryState();
         void attemptConnectedRetry(true);
       };
 
