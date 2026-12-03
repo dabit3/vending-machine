@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import EventQrPage from "@/components/EventQrPage";
 import { getAppName } from "@/lib/app-name";
-import { lookupEventMeta } from "@/lib/event-meta";
+import { eventOgImage, lookupEventMeta } from "@/lib/event-meta";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -19,9 +19,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (result.status !== "found") {
     return { robots: NOINDEX_ROBOTS };
   }
+  const title = `${result.event.name} QR · ${getAppName()}`;
+  const image = eventOgImage(slug, result.event);
   return {
-    title: `${result.event.name} QR · ${getAppName()}`,
+    title,
     robots: NOINDEX_ROBOTS,
+    openGraph: { title, images: [image] },
+    twitter: { card: "summary_large_image", title, images: [image] },
   };
 }
 

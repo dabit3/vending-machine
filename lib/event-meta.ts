@@ -1,6 +1,9 @@
+import { createHash } from "node:crypto";
 import { cache } from "react";
 import { fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
+import { getAppName } from "@/lib/app-name";
+import { formatEventDateRange } from "@/lib/event-date";
 import { markdownToPlainText } from "@/lib/markdown-plain";
 import { isValidEventSlug } from "@/lib/slug";
 
@@ -50,6 +53,40 @@ export const lookupEventMeta = cache(
 export async function fetchEventMeta(slug: string): Promise<EventMeta | null> {
   const result = await lookupEventMeta(slug);
   return result.status === "found" ? result.event : null;
+}
+
+export function eventOgCard(event: EventMeta) {
+  return {
+    eyebrow: event.eventDate
+      ? formatEventDateRange(event.eventDate, event.eventEndDate)
+      : `${process.env.NEXT_PUBLIC_IS_DEVIN ? "Devin " : ""}Event credit distribution`,
+    title: event.name,
+    subtitle: event.description ?? "Sign in to claim your credits.",
+  };
+}
+
+export function ogCardVersion(card: {
+  eyebrow: string;
+  title: string;
+  subtitle: string;
+}): string {
+  return createHash("sha256")
+    .update(JSON.stringify([card.eyebrow, card.title, card.subtitle]))
+    .digest("hex")
+    .slice(0, 12);
+}
+
+// Versioned image metadata so social crawlers and link unfurlers fetch a fresh
+// card whenever the event title, description, or dates change.
+export function eventOgImage(slug: string, event: EventMeta) {
+  const version = ogCardVersion(eventOgCard(event));
+  return {
+    url: `/${slug}/opengraph-image/${version}`,
+    width: 1200,
+    height: 630,
+    type: "image/png",
+    alt: `${event.name} · ${getAppName()}`,
+  };
 }
 
 function truncate(text: string, max: number) {

@@ -48,7 +48,10 @@ function titleSize(title: string) {
   return 64;
 }
 
-export function renderOgImage(card: OgCard) {
+export function renderOgImage(
+  card: OgCard,
+  options?: { headers?: HeadersInit },
+) {
   return new ImageResponse(
     (
       <div
@@ -161,6 +164,7 @@ export function renderOgImage(card: OgCard) {
     ),
     {
       ...OG_SIZE,
+      headers: options?.headers,
       fonts: [
         { name: "Geist", data: headingFont, weight: 600, style: "normal" },
         { name: "Geist", data: bodyFont, weight: 400, style: "normal" },

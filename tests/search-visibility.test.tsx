@@ -175,13 +175,105 @@ test("event QR page sets noindex metadata and calls notFound for unknown slugs",
   expect(mocks.notFound).toHaveBeenCalledTimes(1);
 });
 
-test("event opengraph image returns 404 for unknown slugs", async () => {
-  const { default: Image } = await import("../app/[slug]/opengraph-image");
+test("event opengraph image returns 404 for unknown slugs and serves legacy and stale-version URLs", async () => {
+  const ogRoute = await import(
+    "../app/[slug]/opengraph-image/[[...version]]/route"
+  );
+  const twitterRoute = await import(
+    "../app/[slug]/twitter-image/[[...version]]/route"
+  );
+
+  expect(ogRoute.dynamic).toBe("force-dynamic");
+  expect(twitterRoute.dynamic).toBe("force-dynamic");
+  expect(twitterRoute.GET).toBe(ogRoute.GET);
+
   mocks.fetchQuery.mockResolvedValueOnce(null);
-  const response = await Image({
+  const missing = await ogRoute.GET(new Request("https://trydevin.ai/unknown-slug/opengraph-image"), {
     params: Promise.resolve({ slug: "unknown-slug" }),
   });
-  expect(response.status).toBe(404);
+  expect(missing.status).toBe(404);
+
+  mocks.fetchQuery.mockResolvedValueOnce({ name: "Laravel Rust + Go" });
+  const legacy = await ogRoute.GET(new Request("https://trydevin.ai/laravel-rust/opengraph-image"), {
+    params: Promise.resolve({ slug: "laravel-rust" }),
+  });
+  expect(legacy.status).toBe(200);
+  expect(legacy.headers.get("content-type")).toBe("image/png");
+  expect(legacy.headers.get("cache-control")).toBe(
+    "public, max-age=0, must-revalidate",
+  );
+
+  mocks.fetchQuery.mockResolvedValueOnce({ name: "Laravel Rust + Go" });
+  const staleVersion = await ogRoute.GET(
+    new Request("https://trydevin.ai/laravel-rust/opengraph-image/oldstalehash"),
+    {
+      params: Promise.resolve({ slug: "laravel-rust", version: ["oldstalehash"] }),
+    },
+  );
+  expect(staleVersion.status).toBe(200);
+  expect(staleVersion.headers.get("content-type")).toBe("image/png");
+  expect(staleVersion.headers.get("cache-control")).toBe(
+    "public, max-age=0, must-revalidate",
+  );
+});
+
+test("event OG image metadata changes URL and alt when event title, description, or dates change", async () => {
+  const { generateMetadata } = await import("../app/[slug]/page");
+
+  const getImage = async (event: {
+    name: string;
+    description?: string;
+    eventDate?: string;
+  }) => {
+    mocks.fetchQuery.mockResolvedValueOnce(event);
+    const meta = await generateMetadata({
+      params: Promise.resolve({ slug: "laravel-rust" }),
+      searchParams: Promise.resolve({}),
+    });
+    const ogImages = Array.isArray(meta.openGraph?.images)
+      ? meta.openGraph.images
+      : [];
+    const twImages = Array.isArray(meta.twitter?.images)
+      ? meta.twitter.images
+      : [];
+    expect(ogImages).toHaveLength(1);
+    expect(twImages).toEqual(ogImages);
+    return ogImages[0] as { url: string; alt: string; width: number; height: number };
+  };
+
+  const initial = await getImage({
+    name: "Laravel Rust",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const same = await getImage({
+    name: "Laravel Rust",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const renamed = await getImage({
+    name: "Laravel Rust + Go",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const updatedDesc = await getImage({
+    name: "Laravel Rust + Go",
+    description: "Updated subtitle.",
+    eventDate: "2026-12-03",
+  });
+  const updatedDate = await getImage({
+    name: "Laravel Rust + Go",
+    description: "Updated subtitle.",
+    eventDate: "2026-12-04",
+  });
+
+  expect(initial.url).toMatch(/^\/laravel-rust\/opengraph-image\/[a-f0-9]{12}$/);
+  expect(initial.alt).toBe("Laravel Rust · Try Devin");
+  expect(same.url).toBe(initial.url);
+  expect(renamed.alt).toBe("Laravel Rust + Go · Try Devin");
+  expect(renamed.url).not.toBe(initial.url);
+  expect(updatedDesc.url).not.toBe(renamed.url);
+  expect(updatedDate.url).not.toBe(updatedDesc.url);
 });
 
 test("admin and auth routes carry noindex metadata", async () => {
