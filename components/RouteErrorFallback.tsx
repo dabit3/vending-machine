@@ -13,9 +13,12 @@ import {
   isDomTamperingError,
 } from "@/lib/dom-mutation-guard";
 import {
+  type NetworkRecoveryPlan,
+  advanceNetworkErrorRetry,
   clearNetworkErrorRecoveryState,
   isTransientNetworkError,
   planNetworkErrorRecovery,
+  probeNetworkConnectivity,
 } from "@/lib/network-error-recovery";
 import { cn } from "@/lib/utils";
 
@@ -42,69 +45,99 @@ export default function RouteErrorFallback({
 
     if (networkError) {
       let cancelled = false;
-      const plan = planNetworkErrorRecovery(error);
-
-      const handleOnline = () => {
-        clearNetworkErrorRecoveryState();
-        retry();
-      };
+      let timer: number | undefined;
+      let probeController: AbortController | null = null;
 
       const hasWindowListeners =
         typeof window !== "undefined" &&
         typeof window.addEventListener === "function";
 
-      if (plan.action === "reload") {
+      const clearScheduledTimer = () => {
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+      };
+
+      const attemptConnectedRetry = async (resetBudget: boolean) => {
+        probeController?.abort();
+        const controller = new AbortController();
+        probeController = controller;
+
+        const reachable = await probeNetworkConnectivity({
+          signal: controller.signal,
+        });
+        if (cancelled || controller.signal.aborted) return;
+
+        if (reachable) {
+          if (resetBudget) {
+            clearNetworkErrorRecoveryState();
+          }
+          retry();
+          return;
+        }
+
+        // Keep the recovery UI mounted instead of calling retry() into a dead
+        // network (which causes Next.js to fall back to a hard MPA navigation).
+        schedulePlan(advanceNetworkErrorRetry());
+      };
+
+      const schedulePlan = (plan: NetworkRecoveryPlan) => {
+        clearScheduledTimer();
+
+        if (plan.action === "reload") {
+          window.location.reload();
+          return;
+        }
+
+        if (plan.action === "wait_online") {
+          void Promise.resolve().then(() => {
+            if (!cancelled) setNetworkPhase("offline");
+          });
+          return;
+        }
+
+        if (plan.action === "retry") {
+          void Promise.resolve().then(() => {
+            if (!cancelled) setNetworkPhase("retrying");
+          });
+          timer = window.setTimeout(() => {
+            timer = undefined;
+            void attemptConnectedRetry(false);
+          }, plan.delayMs);
+          return;
+        }
+
+        // Retries exhausted: show inline notice, keep listening for reconnect,
+        // and only alert if the browser believes it is online.
+        void Promise.resolve().then(() => {
+          if (!cancelled) setNetworkPhase("exhausted");
+        });
+        if (typeof navigator === "undefined" || navigator.onLine !== false) {
+          reportClientError(error, "route");
+        }
+      };
+
+      const handleOnline = () => {
+        clearScheduledTimer();
+        void attemptConnectedRetry(true);
+      };
+
+      const initialPlan = planNetworkErrorRecovery(error);
+      if (initialPlan.action === "reload") {
         window.location.reload();
         return;
       }
 
-      if (plan.action === "wait_online") {
-        void Promise.resolve().then(() => {
-          if (!cancelled) setNetworkPhase("offline");
-        });
-        if (hasWindowListeners) {
-          window.addEventListener("online", handleOnline);
-        }
-        return () => {
-          cancelled = true;
-          if (hasWindowListeners) {
-            window.removeEventListener("online", handleOnline);
-          }
-        };
-      }
-
-      if (plan.action === "retry") {
-        void Promise.resolve().then(() => {
-          if (!cancelled) setNetworkPhase("retrying");
-        });
-        const timer = window.setTimeout(() => {
-          retry();
-        }, plan.delayMs);
-        if (hasWindowListeners) {
-          window.addEventListener("online", handleOnline);
-        }
-        return () => {
-          cancelled = true;
-          window.clearTimeout(timer);
-          if (hasWindowListeners) {
-            window.removeEventListener("online", handleOnline);
-          }
-        };
-      }
-
-      // Retries exhausted: show inline notice, keep listening for reconnect,
-      // and only alert if the browser believes it is online.
-      void Promise.resolve().then(() => {
-        if (!cancelled) setNetworkPhase("exhausted");
-      });
-      if (typeof navigator === "undefined" || navigator.onLine !== false) {
-        reportClientError(error, "route");
-      }
       if (hasWindowListeners) {
         window.addEventListener("online", handleOnline);
       }
+      schedulePlan(initialPlan);
+
       return () => {
         cancelled = true;
+        clearScheduledTimer();
+        probeController?.abort();
         if (hasWindowListeners) {
           window.removeEventListener("online", handleOnline);
         }

@@ -23,6 +23,7 @@ const CHUNK_LOAD_ERROR_PATTERNS = [
 export const NETWORK_RETRY_DELAYS_MS = [800, 2_000] as const;
 const NETWORK_RECOVERY_WINDOW_MS = 30_000;
 const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
+const CONNECTIVITY_PROBE_TIMEOUT_MS = 3_000;
 const RETRY_STORAGE_KEY = "trydevin_network_recovery";
 const CHUNK_RELOAD_STORAGE_KEY = "trydevin_chunk_reload";
 
@@ -244,6 +245,74 @@ export function planNetworkErrorRecovery(
     plannedByError.set(error, plan);
   }
   return plan;
+}
+
+export function advanceNetworkErrorRetry(options?: {
+  pathname?: string;
+  now?: number;
+  online?: boolean;
+  storage?: StorageLike | null;
+}): NetworkRecoveryPlan {
+  const online =
+    options?.online ??
+    (typeof navigator !== "undefined" ? navigator.onLine : true);
+  if (!online) {
+    return { action: "wait_online" };
+  }
+
+  const pathname =
+    options?.pathname ??
+    (typeof window !== "undefined" ? window.location.pathname : "/");
+  const now = options?.now ?? Date.now();
+  const storage = resolveStorage(options?.storage);
+  const previousAttempts = readAttempt(pathname, now, storage);
+
+  if (previousAttempts < NETWORK_RETRY_DELAYS_MS.length) {
+    const attempt = previousAttempts + 1;
+    writeAttempt(pathname, attempt, now, storage);
+    return {
+      action: "retry",
+      delayMs: NETWORK_RETRY_DELAYS_MS[previousAttempts],
+      attempt,
+      maxAttempts: NETWORK_RETRY_DELAYS_MS.length,
+    };
+  }
+
+  return { action: "exhausted" };
+}
+
+// Probes a lightweight same-origin endpoint before calling Next.js retry().
+// Calling retry() while still offline triggers Next.js's hard MPA fallback,
+// unloading this recovery screen before later retries or the online listener
+// can run.
+export async function probeNetworkConnectivity(options?: {
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  const fetchFn =
+    options?.fetchImpl ?? (typeof fetch === "function" ? fetch : undefined);
+  if (!fetchFn) return true;
+  if (options?.signal?.aborted) return false;
+
+  const controller = new AbortController();
+  const timeoutMs = options?.timeoutMs ?? CONNECTIVITY_PROBE_TIMEOUT_MS;
+  const onAbort = () => controller.abort();
+  options?.signal?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetchFn("/api/version", {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    options?.signal?.removeEventListener("abort", onAbort);
+  }
 }
 
 export function clearNetworkErrorRecoveryState(options?: {

@@ -261,8 +261,10 @@ describe("network error recovery planning", () => {
   });
 });
 
+const flushAsync = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 describe("event page route boundary network recovery", () => {
-  test("reproduces /laravel-rust network error: shows inline notice, auto-retries without crash alert, and reports only after retries exhaust", () => {
+  test("reproduces /laravel-rust network error: shows inline notice, auto-retries without crash alert, and reports only after retries exhaust", async () => {
     const storage = makeMemoryStorage();
     const reload = vi.fn();
     const win = makeFakeWindow({
@@ -271,9 +273,13 @@ describe("event page route boundary network recovery", () => {
       reload,
     });
     const sendBeacon = vi.fn().mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ version: "v1" }), { status: 200 }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("window", win);
     vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+    vi.stubGlobal("fetch", fetchMock);
 
     // Attempt 1: transient "network error" on /laravel-rust.
     const err1 = new TypeError("network error");
@@ -291,8 +297,13 @@ describe("event page route boundary network recovery", () => {
     expect(win.timers).toHaveLength(1);
     expect(win.timers[0].delay).toBe(NETWORK_RETRY_DELAYS_MS[0]);
 
-    // Timer fires and calls Next.js retry() to recover the event page.
+    // Timer fires, probes /api/version, and calls Next.js retry() once reachable.
     win.timers[0].fn();
+    await flushAsync();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/version",
+      expect.objectContaining({ cache: "no-store" })
+    );
     expect(retry1).toHaveBeenCalledTimes(1);
     cleanups1.forEach((c) => c?.());
 
@@ -306,6 +317,7 @@ describe("event page route boundary network recovery", () => {
     expect(win.timers).toHaveLength(2);
     expect(win.timers[1].delay).toBe(NETWORK_RETRY_DELAYS_MS[1]);
     win.timers[1].fn();
+    await flushAsync();
     expect(retry2).toHaveBeenCalledTimes(1);
     cleanups2.forEach((c) => c?.());
 
@@ -318,17 +330,64 @@ describe("event page route boundary network recovery", () => {
     expect(sendBeacon).toHaveBeenCalledTimes(1);
     expect(win.timers).toHaveLength(2); // No more automatic timers.
 
-    // When connectivity returns, the online listener triggers retry().
+    // When connectivity returns, the online listener probes and triggers retry().
     win.dispatchEvent("online");
+    await flushAsync();
     expect(retry3).toHaveBeenCalledTimes(1);
   });
 
-  test("waits for reconnect without alerting when visitor is offline", () => {
+  test("stays mounted across a failed first probe instead of calling retry() into a dead network", async () => {
+    const storage = makeMemoryStorage();
+    const win = makeFakeWindow({ pathname: "/laravel-rust", storage });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ version: "v1" }), { status: 200 })
+      );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const err = new TypeError("network error");
+    const retry = vi.fn();
+    hookState.effects = [];
+    renderToStaticMarkup(<EventError error={err} retry={retry} />);
+    const cleanups = hookState.effects.map((fn) => fn());
+
+    // First timer fires while network is still down: probe rejects, so retry()
+    // is NOT called (preventing Next.js MPA fallback) and second timer is scheduled.
+    expect(win.timers).toHaveLength(1);
+    expect(win.timers[0].delay).toBe(NETWORK_RETRY_DELAYS_MS[0]);
+    win.timers[0].fn();
+    await flushAsync();
+
+    expect(retry).not.toHaveBeenCalled();
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(win.timers).toHaveLength(2);
+    expect(win.timers[1].delay).toBe(NETWORK_RETRY_DELAYS_MS[1]);
+
+    // Second timer fires after connectivity returns: probe succeeds -> calls retry().
+    win.timers[1].fn();
+    await flushAsync();
+
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(sendBeacon).not.toHaveBeenCalled();
+    cleanups.forEach((c) => c?.());
+  });
+
+  test("waits for reconnect without alerting when visitor is offline", async () => {
     const win = makeFakeWindow({ pathname: "/laravel-rust" });
     const sendBeacon = vi.fn().mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ version: "v1" }), { status: 200 }));
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("window", win);
     vi.stubGlobal("navigator", { onLine: false, sendBeacon });
+    vi.stubGlobal("fetch", fetchMock);
 
     const err = new TypeError("network error");
     const retry = vi.fn();
@@ -340,6 +399,7 @@ describe("event page route boundary network recovery", () => {
     expect(win.timers).toHaveLength(0);
 
     win.dispatchEvent("online");
+    await flushAsync();
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
