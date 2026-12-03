@@ -20,7 +20,16 @@ const CHUNK_LOAD_ERROR_PATTERNS = [
   /error loading dynamically imported module/i,
 ];
 
+// Convex redacts every non-ConvexError failure in production to a bare
+// "Server Error" (backend restarts, overloaded instances, timeouts and
+// uncaught exceptions alike). The reactive query recovers once it is
+// resubscribed, so the route boundary retries it like a network drop.
+const CONVEX_SERVER_ERROR_PATTERN =
+  /^\[CONVEX Q\([^)\s]+\)\] (?:\[Request ID: [0-9a-f]+\] )?Server Error\s*(?:Called by client)?$/i;
+
 export const NETWORK_RETRY_DELAYS_MS = [800, 2_000] as const;
+// Longer schedule (~12s total) so retries outlast a short Convex backend blip.
+export const CONVEX_SERVER_ERROR_RETRY_DELAYS_MS = [1_000, 3_000, 8_000] as const;
 const NETWORK_RECOVERY_WINDOW_MS = 30_000;
 const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
 const CONNECTIVITY_PROBE_TIMEOUT_MS = 3_000;
@@ -82,6 +91,20 @@ function matchesNetworkMessage(error: unknown): boolean {
   const message = getErrorMessage(error);
   if (!message) return false;
   return NETWORK_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+export function isTransientConvexServerError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  if (hasDigest(error)) return false;
+  // ConvexError carries app-defined data and is never a transient failure.
+  if ("data" in error && error.data !== undefined) return false;
+  return CONVEX_SERVER_ERROR_PATTERN.test(getErrorMessage(error));
+}
+
+export function retryDelaysFor(error: unknown): readonly number[] {
+  return isTransientConvexServerError(error)
+    ? CONVEX_SERVER_ERROR_RETRY_DELAYS_MS
+    : NETWORK_RETRY_DELAYS_MS;
 }
 
 export function isTransientNetworkError(error: unknown): boolean {
@@ -226,19 +249,7 @@ export function planNetworkErrorRecovery(
   ) {
     plan = { action: "reload" };
   } else {
-    const previousAttempts = readAttempt(pathname, now, storage);
-    if (previousAttempts < NETWORK_RETRY_DELAYS_MS.length) {
-      const attempt = previousAttempts + 1;
-      writeAttempt(pathname, attempt, now, storage);
-      plan = {
-        action: "retry",
-        delayMs: NETWORK_RETRY_DELAYS_MS[previousAttempts],
-        attempt,
-        maxAttempts: NETWORK_RETRY_DELAYS_MS.length,
-      };
-    } else {
-      plan = { action: "exhausted" };
-    }
+    plan = nextRetry(pathname, now, storage, retryDelaysFor(error));
   }
 
   if (error && typeof error === "object") {
@@ -247,11 +258,32 @@ export function planNetworkErrorRecovery(
   return plan;
 }
 
+function nextRetry(
+  pathname: string,
+  now: number,
+  storage: StorageLike | null,
+  delays: readonly number[]
+): NetworkRecoveryPlan {
+  const previousAttempts = readAttempt(pathname, now, storage);
+  if (previousAttempts < delays.length) {
+    const attempt = previousAttempts + 1;
+    writeAttempt(pathname, attempt, now, storage);
+    return {
+      action: "retry",
+      delayMs: delays[previousAttempts],
+      attempt,
+      maxAttempts: delays.length,
+    };
+  }
+  return { action: "exhausted" };
+}
+
 export function advanceNetworkErrorRetry(options?: {
   pathname?: string;
   now?: number;
   online?: boolean;
   storage?: StorageLike | null;
+  delays?: readonly number[];
 }): NetworkRecoveryPlan {
   const online =
     options?.online ??
@@ -265,20 +297,12 @@ export function advanceNetworkErrorRetry(options?: {
     (typeof window !== "undefined" ? window.location.pathname : "/");
   const now = options?.now ?? Date.now();
   const storage = resolveStorage(options?.storage);
-  const previousAttempts = readAttempt(pathname, now, storage);
-
-  if (previousAttempts < NETWORK_RETRY_DELAYS_MS.length) {
-    const attempt = previousAttempts + 1;
-    writeAttempt(pathname, attempt, now, storage);
-    return {
-      action: "retry",
-      delayMs: NETWORK_RETRY_DELAYS_MS[previousAttempts],
-      attempt,
-      maxAttempts: NETWORK_RETRY_DELAYS_MS.length,
-    };
-  }
-
-  return { action: "exhausted" };
+  return nextRetry(
+    pathname,
+    now,
+    storage,
+    options?.delays ?? NETWORK_RETRY_DELAYS_MS
+  );
 }
 
 // Probes a lightweight same-origin endpoint before calling Next.js retry().

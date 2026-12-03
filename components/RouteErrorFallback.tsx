@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { WifiOff } from "lucide-react";
+import { AlertTriangle, WifiOff } from "lucide-react";
 import { BrandWordmark } from "@/components/BrandMark";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -16,9 +16,11 @@ import {
   type NetworkRecoveryPlan,
   advanceNetworkErrorRetry,
   clearNetworkErrorRecoveryState,
+  isTransientConvexServerError,
   isTransientNetworkError,
   planNetworkErrorRecovery,
   probeNetworkConnectivity,
+  retryDelaysFor,
 } from "@/lib/network-error-recovery";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +37,9 @@ export default function RouteErrorFallback({
 }) {
   const domTampered = isDomTamperingError(error);
   const networkError = !domTampered && isTransientNetworkError(error);
+  const serverError =
+    !domTampered && !networkError && isTransientConvexServerError(error);
+  const recoverable = networkError || serverError;
   const [networkPhase, setNetworkPhase] = useState<NetworkPhase>("retrying");
 
   useEffect(() => {
@@ -43,7 +48,8 @@ export default function RouteErrorFallback({
       return;
     }
 
-    if (networkError) {
+    if (recoverable) {
+      const delays = retryDelaysFor(error);
       let cancelled = false;
       let timer: number | undefined;
       let probeController: AbortController | null = null;
@@ -79,7 +85,7 @@ export default function RouteErrorFallback({
 
         // Keep the recovery UI mounted instead of calling retry() into a dead
         // network (which causes Next.js to fall back to a hard MPA navigation).
-        schedulePlan(advanceNetworkErrorRetry());
+        schedulePlan(advanceNetworkErrorRetry({ delays }));
       };
 
       const schedulePlan = (plan: NetworkRecoveryPlan) => {
@@ -146,7 +152,7 @@ export default function RouteErrorFallback({
     }
 
     reportClientError(error, "route");
-  }, [error, domTampered, networkError, retry]);
+  }, [error, domTampered, recoverable, retry]);
 
   function handleManualRetry() {
     clearNetworkErrorRecoveryState();
@@ -154,7 +160,7 @@ export default function RouteErrorFallback({
     retry();
   }
 
-  if (networkError) {
+  if (recoverable) {
     const isRetrying = networkPhase === "retrying";
     const isOffline = networkPhase === "offline";
 
@@ -175,19 +181,29 @@ export default function RouteErrorFallback({
         >
           {isRetrying ? (
             <Spinner aria-hidden />
+          ) : serverError && !isOffline ? (
+            <AlertTriangle aria-hidden />
           ) : (
             <WifiOff aria-hidden />
           )}
           <AlertTitle>
-            {isRetrying ? "Reconnecting…" : "Connection interrupted"}
+            {isRetrying
+              ? "Reconnecting…"
+              : serverError && !isOffline
+                ? "Couldn\u2019t load this page"
+                : "Connection interrupted"}
           </AlertTitle>
           <AlertDescription className="space-y-4">
             <p>
               {isRetrying
-                ? "Your connection was briefly interrupted. Retrying automatically…"
+                ? serverError
+                  ? "The server hit a temporary problem loading this page. Retrying automatically…"
+                  : "Your connection was briefly interrupted. Retrying automatically…"
                 : isOffline
                   ? "You appear to be offline. This page will retry automatically once you reconnect."
-                  : "Couldn\u2019t load this page because of a network error. Check your connection and try again."}
+                  : serverError
+                    ? "The server is still having trouble loading this page. Try again in a moment."
+                    : "Couldn\u2019t load this page because of a network error. Check your connection and try again."}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <Button type="button" size="sm" onClick={handleManualRetry}>
