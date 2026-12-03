@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { APP_URL, getAppName } from "@/lib/app-name";
@@ -31,6 +32,13 @@ export type OgCard = {
   title: string;
   subtitle: string;
 };
+
+export function ogCardVersion(card: OgCard): string {
+  return createHash("sha256")
+    .update(JSON.stringify([card.eyebrow, card.title, card.subtitle]))
+    .digest("hex")
+    .slice(0, 12);
+}
 
 export function homeCard(): OgCard {
   return {

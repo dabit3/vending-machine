@@ -184,6 +184,80 @@ test("event opengraph image returns 404 for unknown slugs", async () => {
   expect(response.status).toBe(404);
 });
 
+test("event OG image metadata changes id and alt when event title, description, or dates change", async () => {
+  const ogRoute = await import("../app/[slug]/opengraph-image");
+  const twitterRoute = await import("../app/[slug]/twitter-image");
+
+  expect(ogRoute.dynamic).toBe("force-dynamic");
+  expect(twitterRoute.dynamic).toBe("force-dynamic");
+  expect(twitterRoute.generateImageMetadata).toBe(ogRoute.generateImageMetadata);
+
+  mocks.fetchQuery.mockResolvedValueOnce({
+    name: "Laravel Rust",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const initial = await ogRoute.generateImageMetadata({
+    params: { slug: "laravel-rust" },
+  });
+
+  mocks.fetchQuery.mockResolvedValueOnce({
+    name: "Laravel Rust",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const same = await ogRoute.generateImageMetadata({
+    params: { slug: "laravel-rust" },
+  });
+
+  mocks.fetchQuery.mockResolvedValueOnce({
+    name: "Laravel Rust + Go",
+    description: "Claim credits.",
+    eventDate: "2026-12-03",
+  });
+  const renamed = await ogRoute.generateImageMetadata({
+    params: { slug: "laravel-rust" },
+  });
+
+  mocks.fetchQuery.mockResolvedValueOnce({
+    name: "Laravel Rust + Go",
+    description: "Updated subtitle.",
+    eventDate: "2026-12-03",
+  });
+  const updatedDesc = await ogRoute.generateImageMetadata({
+    params: { slug: "laravel-rust" },
+  });
+
+  mocks.fetchQuery.mockResolvedValueOnce({
+    name: "Laravel Rust + Go",
+    description: "Updated subtitle.",
+    eventDate: "2026-12-04",
+  });
+  const updatedDate = await ogRoute.generateImageMetadata({
+    params: { slug: "laravel-rust" },
+  });
+
+  expect(initial).toHaveLength(1);
+  expect(initial[0].alt).toBe("Laravel Rust · Try Devin");
+  expect(same[0].id).toBe(initial[0].id);
+  expect(renamed[0].alt).toBe("Laravel Rust + Go · Try Devin");
+  expect(renamed[0].id).not.toBe(initial[0].id);
+  expect(updatedDesc[0].id).not.toBe(renamed[0].id);
+  expect(updatedDate[0].id).not.toBe(updatedDesc[0].id);
+
+  mocks.fetchQuery.mockResolvedValueOnce(null);
+  expect(
+    await ogRoute.generateImageMetadata({ params: { slug: "unknown-slug" } }),
+  ).toEqual([]);
+
+  mocks.fetchQuery.mockRejectedValueOnce(new Error("convex unreachable"));
+  const fallback = await ogRoute.generateImageMetadata({
+    params: { slug: "transient-error" },
+  });
+  expect(fallback).toHaveLength(1);
+  expect(fallback[0].alt).toBe("Sign in to claim your credits.");
+});
+
 test("admin and auth routes carry noindex metadata", async () => {
   const { metadata: adminMeta } = await import("../app/admin/layout");
   const { metadata: walkUpMeta } = await import("../app/wu/layout");
