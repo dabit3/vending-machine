@@ -16,9 +16,11 @@ vi.mock("react", async (original) => ({
 import EventError from "../app/[slug]/error";
 import AppError from "../app/error";
 import {
+  CONVEX_SERVER_ERROR_RETRY_DELAYS_MS,
   NETWORK_RETRY_DELAYS_MS,
   clearNetworkErrorRecoveryState,
   isChunkLoadError,
+  isTransientConvexServerError,
   isTransientNetworkError,
   planNetworkErrorRecovery,
   resetNetworkRecoveryForTests,
@@ -469,5 +471,203 @@ describe("event page route boundary network recovery", () => {
 
     expect(reload).toHaveBeenCalledTimes(1);
     expect(sendBeacon).not.toHaveBeenCalled();
+  });
+});
+
+// Exact client-side message Convex React throws for a redacted prod failure.
+function convexServerError(udfPath: string, requestId: string) {
+  return new Error(
+    `[CONVEX Q(${udfPath})] [Request ID: ${requestId}] Server Error\n  Called by client`
+  );
+}
+
+describe("transient Convex server error recovery", () => {
+  test("classifies redacted Convex query Server Errors but not app errors", () => {
+    expect(
+      isTransientConvexServerError(
+        convexServerError("events:getBySlug", "ee622a9e7b279f9e")
+      )
+    ).toBe(true);
+    expect(
+      isTransientConvexServerError(
+        convexServerError("codes:summary", "d92b5c519cd2bf74")
+      )
+    ).toBe(true);
+    // Not classified as a browser network drop.
+    expect(
+      isTransientNetworkError(
+        convexServerError("events:getBySlug", "ee622a9e7b279f9e")
+      )
+    ).toBe(false);
+
+    // ConvexError (app-defined data) and unredacted messages stay crashes.
+    const appErr = Object.assign(
+      new Error(
+        "[CONVEX Q(events:getBySlug)] [Request ID: abc123] Server Error\nUncaught ConvexError: Not found\n  Called by client"
+      ),
+      { data: "Not found" }
+    );
+    expect(isTransientConvexServerError(appErr)).toBe(false);
+    expect(
+      isTransientConvexServerError(
+        Object.assign(convexServerError("events:getBySlug", "abc123"), {
+          data: { code: "x" },
+        })
+      )
+    ).toBe(false);
+    expect(
+      isTransientConvexServerError(
+        new Error(
+          "[CONVEX Q(events:getBySlug)] [Request ID: abc123] Server Error\nUncaught Error: boom"
+        )
+      )
+    ).toBe(false);
+    expect(
+      isTransientConvexServerError(
+        new Error("[CONVEX M(claims:claim)] [Request ID: abc123] Server Error")
+      )
+    ).toBe(false);
+    expect(isTransientConvexServerError(new Error("Server Error"))).toBe(false);
+    expect(
+      isTransientConvexServerError(
+        Object.assign(convexServerError("events:getBySlug", "abc123"), {
+          digest: "server-digest",
+        })
+      )
+    ).toBe(false);
+  });
+
+  test("plans the longer Convex backoff schedule", () => {
+    const storage = makeMemoryStorage();
+    const plans = CONVEX_SERVER_ERROR_RETRY_DELAYS_MS.map((_, i) =>
+      planNetworkErrorRecovery(convexServerError("events:getBySlug", `a${i}`), {
+        pathname: "/laravel-rust",
+        now: 1_000 + i * 1_000,
+        online: true,
+        storage,
+      })
+    );
+    expect(plans).toEqual(
+      CONVEX_SERVER_ERROR_RETRY_DELAYS_MS.map((delayMs, i) => ({
+        action: "retry",
+        delayMs,
+        attempt: i + 1,
+        maxAttempts: CONVEX_SERVER_ERROR_RETRY_DELAYS_MS.length,
+      }))
+    );
+    expect(
+      planNetworkErrorRecovery(convexServerError("events:getBySlug", "last"), {
+        pathname: "/laravel-rust",
+        now: 9_000,
+        online: true,
+        storage,
+      })
+    ).toEqual({ action: "exhausted" });
+  });
+
+  test("reproduces /laravel-rust getBySlug Server Error: auto-retries instead of the crash screen and alerts only after retries exhaust", async () => {
+    const storage = makeMemoryStorage();
+    const win = makeFakeWindow({ pathname: "/laravel-rust", storage });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response(JSON.stringify({ version: "v1" }), { status: 200 }));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const err1 = convexServerError("events:getBySlug", "ee622a9e7b279f9e");
+    const retry1 = vi.fn();
+    hookState.effects = [];
+    const html = renderToStaticMarkup(<EventError error={err1} retry={retry1} />);
+    expect(html).toContain("Reconnecting…");
+    expect(html).toContain("temporary problem");
+    expect(html).not.toContain("Something went wrong");
+
+    const cleanups1 = hookState.effects.map((fn) => fn());
+    expect(sendBeacon).not.toHaveBeenCalled();
+    expect(win.timers[0].delay).toBe(CONVEX_SERVER_ERROR_RETRY_DELAYS_MS[0]);
+    win.timers[0].fn();
+    await flushAsync();
+    expect(retry1).toHaveBeenCalledTimes(1);
+    cleanups1.forEach((c) => c?.());
+
+    // Each further failure within the window uses the next delay, still silent.
+    for (let i = 1; i < CONVEX_SERVER_ERROR_RETRY_DELAYS_MS.length; i++) {
+      const retry = vi.fn();
+      hookState.effects = [];
+      renderToStaticMarkup(
+        <EventError
+          error={convexServerError("events:getBySlug", `fa15a2616${i}`)}
+          retry={retry}
+        />
+      );
+      const cleanups = hookState.effects.map((fn) => fn());
+      expect(win.timers[i].delay).toBe(CONVEX_SERVER_ERROR_RETRY_DELAYS_MS[i]);
+      win.timers[i].fn();
+      await flushAsync();
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(sendBeacon).not.toHaveBeenCalled();
+      cleanups.forEach((c) => c?.());
+    }
+
+    // Persistent failure: reports once.
+    hookState.effects = [];
+    renderToStaticMarkup(
+      <EventError
+        error={convexServerError("events:getBySlug", "final")}
+        retry={vi.fn()}
+      />
+    );
+    hookState.effects.forEach((fn) => fn());
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(win.timers).toHaveLength(CONVEX_SERVER_ERROR_RETRY_DELAYS_MS.length);
+  });
+
+  test("admin codes:summary Server Error recovers through the app route boundary", async () => {
+    const win = makeFakeWindow({
+      pathname: "/admin/events/jd7azcpy2809dst104w64cszh98kc3qy",
+    });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 200 }))
+    );
+
+    const retry = vi.fn();
+    hookState.effects = [];
+    const html = renderToStaticMarkup(
+      <AppError
+        error={convexServerError("codes:summary", "d92b5c519cd2bf74")}
+        retry={retry}
+      />
+    );
+    expect(html).not.toContain("Something went wrong");
+    hookState.effects.forEach((fn) => fn());
+    win.timers[0].fn();
+    await flushAsync();
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(sendBeacon).not.toHaveBeenCalled();
+  });
+
+  test("uncaught non-Convex errors still show the crash screen and alert immediately", () => {
+    const win = makeFakeWindow({ pathname: "/laravel-rust" });
+    const sendBeacon = vi.fn().mockReturnValue(true);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("window", win);
+    vi.stubGlobal("navigator", { onLine: true, sendBeacon });
+
+    hookState.effects = [];
+    const html = renderToStaticMarkup(
+      <EventError error={new Error("Boom")} retry={vi.fn()} />
+    );
+    expect(html).toContain("Something went wrong");
+    hookState.effects.forEach((fn) => fn());
+    expect(sendBeacon).toHaveBeenCalledTimes(1);
+    expect(win.timers).toHaveLength(0);
   });
 });
