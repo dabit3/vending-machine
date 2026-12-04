@@ -1647,6 +1647,8 @@ export const redeemWalkUpToken = mutation({
   },
 });
 
+const DOMAIN_EMAIL_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
+
 // Public unauthenticated claim mutation for company-domain events. Validates
 // that the email matches an allowed domain, dispenses (or reuses) the
 // attendee's code(s), records the claim on the backend, and emails the code(s)
@@ -1725,23 +1727,36 @@ export const claimByDomainEmail = mutation({
       };
     }
 
-    const all = dispensesAll(event);
-    if (claimedRows.length > 0 && !all) {
+    const now = Date.now();
+    const resendExistingCodes = async () => {
       const existingCodes = await Promise.all(
         claimedRows.map((c) => describeCode(ctx, event, c))
       );
-      await scheduleClaimEmail(ctx, event, key, existingCodes);
-      await logAudit(ctx, {
-        eventId: event._id,
-        action: "domain_email_resend",
-        subjectEmail: key,
-        details: `Resent ${existingCodes.length} claimed ${existingCodes.length === 1 ? "code" : "codes"} via domain email`,
-      });
+      const lastSent =
+        existing?.lastClaimEmailSentAt ??
+        claimedRows.reduce((max, c) => Math.max(max, c.claimedAt ?? 0), 0);
+      if (now - lastSent >= DOMAIN_EMAIL_RESEND_COOLDOWN_MS) {
+        if (existing) {
+          await ctx.db.patch(existing._id, { lastClaimEmailSentAt: now });
+        }
+        await scheduleClaimEmail(ctx, event, key, existingCodes);
+        await logAudit(ctx, {
+          eventId: event._id,
+          action: "domain_email_resend",
+          subjectEmail: key,
+          details: `Resent ${existingCodes.length} claimed ${existingCodes.length === 1 ? "code" : "codes"} via domain email`,
+        });
+      }
       return {
         ok: true as const,
         email: key,
         codeCount: existingCodes.length,
       };
+    };
+
+    const all = dispensesAll(event);
+    if (claimedRows.length > 0 && !all) {
+      return await resendExistingCodes();
     }
 
     if (claimedRows.length === 0 && !cooldownWaived(existing)) {
@@ -1768,21 +1783,7 @@ export const claimByDomainEmail = mutation({
       }
       if (toDispense.length === 0) {
         if (claimedRows.length > 0) {
-          const existingCodes = await Promise.all(
-            claimedRows.map((c) => describeCode(ctx, event, c))
-          );
-          await scheduleClaimEmail(ctx, event, key, existingCodes);
-          await logAudit(ctx, {
-            eventId: event._id,
-            action: "domain_email_resend",
-            subjectEmail: key,
-            details: `Resent ${existingCodes.length} claimed ${existingCodes.length === 1 ? "code" : "codes"} via domain email`,
-          });
-          return {
-            ok: true as const,
-            email: key,
-            codeCount: existingCodes.length,
-          };
+          return await resendExistingCodes();
         }
         return {
           ok: false as const,
@@ -1809,13 +1810,13 @@ export const claimByDomainEmail = mutation({
       toDispense.push(available);
     }
 
-    const now = Date.now();
     const canonical = canonicalIdentityKey(key);
     if (!existing) {
       await ctx.db.insert("emails", {
         eventId: event._id,
         email: key,
         canonicalEmail: canonical,
+        lastClaimEmailSentAt: now,
       });
       const staleFlag = await ctx.db
         .query("flaggedEmails")
@@ -1826,6 +1827,8 @@ export const claimByDomainEmail = mutation({
       if (staleFlag) {
         await ctx.db.delete(staleFlag._id);
       }
+    } else {
+      await ctx.db.patch(existing._id, { lastClaimEmailSentAt: now });
     }
 
     for (const code of toDispense) {

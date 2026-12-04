@@ -304,7 +304,21 @@ test("unauthenticated claimByDomainEmail emails a code, resends same code on rep
     const assignedCode = claimed[0].code;
     expect(sentPayloads[0].text).toContain(assignedCode);
 
-    // Repeat entry of the same email resends the same code rather than issuing a new one.
+    // Immediate repeat within the resend cooldown does not flood the inbox.
+    const throttled = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "nader@fiserv.com",
+    });
+    expect(throttled).toEqual({
+      ok: true,
+      email: "nader@fiserv.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(1);
+
+    // Repeat entry after the cooldown resends the same code rather than issuing a new one.
+    vi.advanceTimersByTime(2 * 60 * 1000 + 1000);
     const second = await t.mutation(api.claims.claimByDomainEmail, {
       slug,
       email: "nader@fiserv.com",
@@ -459,6 +473,7 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
     expect(sentPayloads[0].text).toContain("PRO-1");
     expect(sentPayloads[0].text).toContain("MAX-1");
 
+    vi.advanceTimersByTime(2 * 60 * 1000 + 1000);
     const repeatAll = await t.mutation(api.claims.claimByDomainEmail, {
       slug: domainSlug,
       email: "alice@acme.com",

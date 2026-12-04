@@ -193,6 +193,9 @@ export default defineSchema({
     // hit the cross-event limit of 2 codes every 60 days.
     cooldownWaivedAt: v.optional(v.number()),
     cooldownWaivedBy: v.optional(v.string()),
+    // Last time an unauthenticated domain-email claim sent or resent a code
+    // email, used to throttle repeat resends.
+    lastClaimEmailSentAt: v.optional(v.number()),
   })
     .index("by_event", ["eventId"])
     .index("by_event_email", ["eventId", "email"])
