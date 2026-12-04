@@ -1658,7 +1658,6 @@ export const claimByDomainEmail = mutation({
     slug: v.string(),
     email: v.string(),
     codeType: v.optional(v.string()),
-    name: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const event = await ctx.db
@@ -1813,13 +1812,11 @@ export const claimByDomainEmail = mutation({
 
     const now = Date.now();
     const canonical = canonicalIdentityKey(key);
-    const cleanedName = cleanClaimantName(args.name);
     if (!existing) {
       await ctx.db.insert("emails", {
         eventId: event._id,
         email: key,
         canonicalEmail: canonical,
-        ...(cleanedName ? { name: cleanedName } : {}),
       });
       const staleFlag = await ctx.db
         .query("flaggedEmails")
@@ -1830,8 +1827,6 @@ export const claimByDomainEmail = mutation({
       if (staleFlag) {
         await ctx.db.delete(staleFlag._id);
       }
-    } else if (cleanedName && cleanedName !== existing.name) {
-      await ctx.db.patch(existing._id, { name: cleanedName });
     }
 
     for (const code of toDispense) {
