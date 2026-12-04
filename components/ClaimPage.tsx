@@ -14,6 +14,7 @@ import {
   Hourglass,
   LogIn,
   Mail,
+  MailCheck,
   OctagonX,
   PackageOpen,
   QrCode,
@@ -86,7 +87,12 @@ import { codeExpiry } from "@/lib/code-expiry";
 import { withClaimRetry } from "@/lib/claim-retry";
 import { stillHeld } from "@/lib/receipt";
 import { useViewerAuth } from "@/lib/use-viewer-auth";
-import { formatAllowedDomains, hasAllowedDomains } from "@/lib/allowed-domains";
+import {
+  formatAllowedDomains,
+  hasAllowedDomains,
+  matchesAllowedDomain,
+} from "@/lib/allowed-domains";
+import { normalizeIdentityKey } from "@/lib/attendee-identity";
 
 type ClaimedCode = {
   code: string;
@@ -106,6 +112,12 @@ type ClaimResult =
       emailedTo?: string;
     })
   | { ok: false; error: string };
+
+type DomainClaimSent = {
+  email: string;
+  alreadyClaimed: boolean;
+  codeCount: number;
+};
 
 function subscribeNoop() {
   return () => {};
@@ -129,6 +141,7 @@ export default function ClaimPage(props: ClaimPageProps) {
 function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
   const event = useQuery(api.events.getBySlug, { slug });
   const claim = useMutation(api.claims.claim);
+  const claimByDomainEmail = useMutation(api.claims.claimByDomainEmail);
   const markInstructionsRead = useMutation(api.claims.markInstructionsRead);
   const { authReady, signedIn, canQuery } = useViewerAuth();
   const eligibility = useQuery(
@@ -150,6 +163,10 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
   const [chooseReadOpen, setChooseReadOpen] = useState(false);
   const [confirmingRead, setConfirmingRead] = useState(false);
   const [previewRead, setPreviewRead] = useState(false);
+  const [domainEmail, setDomainEmail] = useState("");
+  const [domainError, setDomainError] = useState<string | null>(null);
+  const [domainSubmitting, setDomainSubmitting] = useState(false);
+  const [domainSent, setDomainSent] = useState<DomainClaimSent | null>(null);
   // Where Clerk sends the viewer after sign-in / sign-up; keeps the
   // admin preview flag so an admin does not land in the live claim flow.
   const returnUrl = preview ? `/${slug}?preview=1` : `/${slug}`;
@@ -270,6 +287,9 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
     : [];
   const selfEnrolling =
     event?.dynamic === true || hasAllowedDomains(event);
+  const isDomainEmailEvent = Boolean(
+    event && !byHandle && hasAllowedDomains(event),
+  );
   const nameValue = flattenClaimantName(
     claimantName ?? user?.fullName ?? ""
   ).slice(0, MAX_CLAIMANT_NAME);
@@ -327,6 +347,51 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
       setResult({ ok: false, error: "Something went wrong. Please try again." });
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleDomainEmailClaim(e: React.FormEvent) {
+    e.preventDefault();
+    if (!event || !isDomainEmailEvent || domainSubmitting) return;
+    const normalized = normalizeIdentityKey("email", domainEmail);
+    if (!normalized) {
+      setDomainError("Enter a valid email address.");
+      return;
+    }
+    if (!matchesAllowedDomain(normalized, event.allowedDomains)) {
+      setDomainError(
+        `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+      );
+      return;
+    }
+    setDomainError(null);
+    setDomainSubmitting(true);
+    try {
+      const res = await withClaimRetry(() =>
+        claimByDomainEmail({
+          slug,
+          email: normalized,
+          codeType: mustChoose && selectedType ? selectedType : undefined,
+        }),
+      );
+      if (!res.ok) {
+        setDomainError(res.error);
+        return;
+      }
+      setDomainSent({
+        email: res.email,
+        alreadyClaimed: res.alreadyClaimed,
+        codeCount: res.codeCount,
+      });
+      toast.success(
+        res.alreadyClaimed
+          ? `Code resent to ${res.email}`
+          : `Code emailed to ${res.email}`,
+      );
+    } catch {
+      setDomainError("Something went wrong. Please try again.");
+    } finally {
+      setDomainSubmitting(false);
     }
   }
 
@@ -447,6 +512,21 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
               onCopy={copyCode}
               onShare={handleShare}
             />
+          ) : !signedIn && domainSent ? (
+            <DomainEmailSentCard
+              eventName={event.name}
+              email={domainSent.email}
+              alreadyClaimed={domainSent.alreadyClaimed}
+              codeCount={domainSent.codeCount}
+              instructions={event.claimInstructions}
+              contactEmail={event.contactEmail}
+              returnUrl={returnUrl}
+              onReset={() => {
+                setDomainSent(null);
+                setDomainEmail("");
+                setDomainError(null);
+              }}
+            />
           ) : (
             <div className="perspective-distant">
               <div
@@ -518,60 +598,205 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                     <Skeleton className="h-10 rounded-lg" />
                   </div>
                 ) : !signedIn ? (
-                  <div className="flex flex-col gap-4">
-                    {event.soldOut ? (
-                      <SoldOutNotice
-                        eventName={event.name}
-                        identityNoun={identityNoun}
-                        signedOut
+                  isDomainEmailEvent && !event.soldOut ? (
+                    <div className="flex flex-col gap-5">
+                      <SignInHint
+                        identity="email"
+                        allowedDomains={event.allowedDomains}
+                        message={event.signInMessage}
                       />
-                    ) : null}
-                    <SignInHint
-                      identity={byHandle ? "x" : "email"}
-                      dynamic={event.dynamic}
-                      allowedDomains={event.allowedDomains}
-                      message={event.signInMessage}
-                    />
-                    <SignInButton
-                      mode="redirect"
-                      forceRedirectUrl={returnUrl}
-                      signUpForceRedirectUrl={returnUrl}
-                      withSignUp
-                    >
-                      <Button variant="brand" size="lg" className="w-full">
-                        <LogIn data-icon="inline-start" />
-                        {event.soldOut
-                          ? "Sign in to see your code"
-                          : byHandle
-                            ? "Sign in with X to claim"
-                            : "Sign in to claim"}
-                      </Button>
-                    </SignInButton>
-                    <p className="text-center text-sm text-muted-foreground">
-                      New here?{" "}
-                      <SignUpButton
+                      {singleValue ? <CodeValue summary={singleValue} /> : null}
+                      {getsAll ? (
+                        <IncludedCodes types={codeTypes} valueFor={valueFor} />
+                      ) : null}
+                      {mustChoose ? (
+                        <fieldset className="flex flex-col gap-2">
+                          <legend className="mb-2 text-xs font-medium text-muted-foreground">
+                            Choose your code type
+                          </legend>
+                          <div className="grid grid-cols-2 gap-2">
+                            {codeTypes.map((type) => {
+                              const summary = valueFor(type);
+                              return (
+                                <Button
+                                  key={type}
+                                  type="button"
+                                  variant="outline"
+                                  aria-pressed={selectedType === type}
+                                  onClick={() => setSelectedType(type)}
+                                  className={cn(
+                                    "h-auto min-h-10 flex-col gap-0.5 whitespace-normal py-2",
+                                    selectedType === type &&
+                                      "border-brand ring-1 ring-brand",
+                                  )}
+                                >
+                                  <span>{type}</span>
+                                  {summary ? (
+                                    <span className="text-sm font-normal text-muted-foreground">
+                                      {summary.headline}
+                                    </span>
+                                  ) : null}
+                                  {summary?.detail ? (
+                                    <span className="text-[11px] font-normal text-muted-dim">
+                                      {summary.detail}
+                                    </span>
+                                  ) : null}
+                                </Button>
+                              );
+                            })}
+                          </div>
+                        </fieldset>
+                      ) : null}
+                      <form
+                        onSubmit={handleDomainEmailClaim}
+                        className="flex flex-col gap-4"
+                        noValidate
+                      >
+                        {domainError ? (
+                          <Alert variant="destructive">
+                            <OctagonX />
+                            <AlertTitle>{domainError}</AlertTitle>
+                          </Alert>
+                        ) : null}
+                        <div className="flex flex-col gap-1.5">
+                          <label
+                            htmlFor="domain-claim-email"
+                            className="text-xs font-medium text-muted-foreground"
+                          >
+                            Work email
+                          </label>
+                          <Input
+                            id="domain-claim-email"
+                            type="email"
+                            inputMode="email"
+                            autoComplete="email"
+                            required
+                            value={domainEmail}
+                            onChange={(e) => {
+                              setDomainEmail(e.target.value);
+                              if (domainError) setDomainError(null);
+                            }}
+                            placeholder={`you@${event.allowedDomains![0]}`}
+                          />
+                        </div>
+                        <Button
+                          type="submit"
+                          variant="brand"
+                          size="lg"
+                          className="w-full"
+                          disabled={
+                            domainSubmitting ||
+                            domainEmail.trim() === "" ||
+                            (mustChoose && !selectedType)
+                          }
+                          aria-busy={domainSubmitting}
+                        >
+                          {domainSubmitting ? (
+                            <>
+                              <Spinner data-icon="inline-start" />
+                              <span>
+                                Sending your {getsAll ? "codes" : "code"}...
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <Mail data-icon="inline-start" />
+                              <span>
+                                {getsAll ? "Email my codes" : "Email my code"}
+                              </span>
+                            </>
+                          )}
+                        </Button>
+                      </form>
+                      <div className="border-t border-border pt-4 text-center">
+                        <p className="text-sm text-muted-foreground">
+                          Want to view your {getsAll ? "codes" : "code"} right
+                          here?{" "}
+                          <SignInButton
+                            mode="redirect"
+                            forceRedirectUrl={returnUrl}
+                            signUpForceRedirectUrl={returnUrl}
+                            withSignUp
+                          >
+                            <button
+                              type="button"
+                              className="font-medium text-foreground underline-offset-4 hover:underline"
+                            >
+                              Sign in with your{" "}
+                              {formatAllowedDomains(event.allowedDomains!)}{" "}
+                              email
+                            </button>
+                          </SignInButton>
+                        </p>
+                      </div>
+                      {event.contactEmail ? (
+                        <GetInTouch
+                          email={event.contactEmail}
+                          eventName={event.name}
+                          variant="ghost"
+                          size="sm"
+                          className="self-center text-muted-foreground"
+                        />
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-4">
+                      {event.soldOut ? (
+                        <SoldOutNotice
+                          eventName={event.name}
+                          identityNoun={identityNoun}
+                          signedOut
+                        />
+                      ) : null}
+                      {!isDomainEmailEvent ? (
+                        <SignInHint
+                          identity={byHandle ? "x" : "email"}
+                          dynamic={event.dynamic}
+                          allowedDomains={event.allowedDomains}
+                          message={event.signInMessage}
+                        />
+                      ) : null}
+                      <SignInButton
                         mode="redirect"
                         forceRedirectUrl={returnUrl}
-                        signInForceRedirectUrl={returnUrl}
+                        signUpForceRedirectUrl={returnUrl}
+                        withSignUp
                       >
-                        <button
-                          type="button"
-                          className="font-medium text-foreground underline-offset-4 hover:underline"
+                        <Button variant="brand" size="lg" className="w-full">
+                          <LogIn data-icon="inline-start" />
+                          {event.soldOut
+                            ? "Sign in to see your code"
+                            : byHandle
+                              ? "Sign in with X to claim"
+                              : "Sign in to claim"}
+                        </Button>
+                      </SignInButton>
+                      <p className="text-center text-sm text-muted-foreground">
+                        New here?{" "}
+                        <SignUpButton
+                          mode="redirect"
+                          forceRedirectUrl={returnUrl}
+                          signInForceRedirectUrl={returnUrl}
                         >
-                          Create an account
-                        </button>
-                      </SignUpButton>
-                    </p>
-                    {event.contactEmail ? (
-                      <GetInTouch
-                        email={event.contactEmail}
-                        eventName={event.name}
-                        variant="ghost"
-                        size="sm"
-                        className="self-center text-muted-foreground"
-                      />
-                    ) : null}
-                  </div>
+                          <button
+                            type="button"
+                            className="font-medium text-foreground underline-offset-4 hover:underline"
+                          >
+                            Create an account
+                          </button>
+                        </SignUpButton>
+                      </p>
+                      {event.contactEmail ? (
+                        <GetInTouch
+                          email={event.contactEmail}
+                          eventName={event.name}
+                          variant="ghost"
+                          size="sm"
+                          className="self-center text-muted-foreground"
+                        />
+                      ) : null}
+                    </div>
+                  )
                 ) : eligibility === undefined || xPending ? (
                   <div className="flex flex-col gap-3">
                     <Skeleton className="h-12 rounded-md" />
@@ -1044,6 +1269,100 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
       </main>
       <SiteFooter width="card" />
     </div>
+  );
+}
+
+export function DomainEmailSentCard({
+  eventName,
+  email,
+  alreadyClaimed,
+  codeCount,
+  instructions,
+  contactEmail,
+  returnUrl,
+  onReset,
+}: {
+  eventName: string;
+  email: string;
+  alreadyClaimed: boolean;
+  codeCount: number;
+  instructions?: string;
+  contactEmail?: string;
+  returnUrl: string;
+  onReset: () => void;
+}) {
+  const plural = codeCount > 1;
+  return (
+    <Card
+      className="gap-0 py-0 [--card-spacing:--spacing(6)] sm:[--card-spacing:--spacing(8)]"
+      role="status"
+    >
+      <CardHeader className="gap-3 pt-(--card-spacing)">
+        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-brand">
+          <MailCheck className="size-4 shrink-0" aria-hidden />
+          <span>{alreadyClaimed ? "Code resent" : "Code sent"}</span>
+        </div>
+        <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em]">
+          Check your inbox
+        </CardTitle>
+        <CardDescription className="text-base leading-relaxed text-muted-foreground">
+          We {alreadyClaimed ? "resent" : "sent"} your{" "}
+          {plural ? "codes" : "code"} to{" "}
+          <span className="font-medium text-foreground">{email}</span>. Sign in
+          with this email anytime to view {plural ? "them" : "it"} here now or
+          revisit {plural ? "them" : "it"} later.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 py-(--card-spacing)">
+        <SignInButton
+          mode="redirect"
+          forceRedirectUrl={returnUrl}
+          signUpForceRedirectUrl={returnUrl}
+          withSignUp
+        >
+          <Button variant="brand" size="lg" className="w-full">
+            <LogIn data-icon="inline-start" />
+            Sign in to view your {plural ? "codes" : "code"}
+          </Button>
+        </SignInButton>
+        {instructions ? (
+          <RedeemInstructionsDialog
+            eventName={eventName}
+            instructions={instructions}
+          />
+        ) : null}
+        <Button
+          variant="outline"
+          size="lg"
+          className="w-full"
+          render={<Link href="/get-started" />}
+          nativeButton={false}
+        >
+          Get started with Devin
+          <ArrowRight data-icon="inline-end" aria-hidden />
+        </Button>
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={onReset}
+          >
+            Use a different email
+          </Button>
+          {contactEmail ? (
+            <GetInTouch
+              email={contactEmail}
+              eventName={eventName}
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+            />
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { getFunctionName } from "convex/server";
 import { beforeEach, expect, test, vi } from "vitest";
-import ClaimPage from "../components/ClaimPage";
+import ClaimPage, { DomainEmailSentCard } from "../components/ClaimPage";
 import { SignInHint } from "../components/SignInHint";
 import { AllowedDomainsField } from "../components/EventFormFields";
 
@@ -103,12 +103,66 @@ beforeEach(() => {
   };
 });
 
-test("signed-out company domain claim page prompts employees to sign in with their work email", () => {
+test("signed-out company domain hint tells employees to enter their work email without signing in", () => {
   const html = renderToStaticMarkup(
     <SignInHint identity="email" allowedDomains={["acme.com"]} />
   );
-  expect(html).toContain("Sign in with your @acme.com work email");
-  expect(html).toContain("Only verified @acme.com email addresses can claim");
+  expect(html).toContain("Enter your @acme.com work email");
+  expect(html).toContain("no sign-in needed");
+});
+
+test("signed-out company domain claim page shows email input form and optional sign-in link", () => {
+  state.signedIn = false;
+  state.eligibility = null;
+  const html = renderToStaticMarkup(<ClaimPage slug="acme" />);
+  expect(html).toContain("Work email");
+  expect(html).toContain("you@acme.com");
+  expect(html).toContain("Email my code");
+  expect(html).toContain("Want to view your code right here?");
+  expect(html).toContain("Sign in with your @acme.com or @acme.io email");
+});
+
+test("signed-out sold-out company domain claim page shows sold-out notice and sign-in button", () => {
+  state.signedIn = false;
+  state.eligibility = null;
+  state.event = { ...state.event!, soldOut: true };
+  const html = renderToStaticMarkup(<ClaimPage slug="acme" />);
+  expect(html).toContain("All codes for this event have been claimed");
+  expect(html).toContain("Sign in to see your code");
+  expect(html).not.toContain("Email my code");
+});
+
+test("DomainEmailSentCard shows inbox confirmation, sign-in CTA, and resend wording", () => {
+  const freshHtml = renderToStaticMarkup(
+    <DomainEmailSentCard
+      eventName="Fiserv Workshop"
+      email="nader@fiserv.com"
+      alreadyClaimed={false}
+      codeCount={1}
+      returnUrl="/fiserv"
+      onReset={() => {}}
+    />
+  );
+  expect(freshHtml).toContain("Check your inbox");
+  expect(freshHtml).toContain("Code sent");
+  expect(freshHtml).toContain("nader@fiserv.com");
+  expect(freshHtml).toContain("Sign in with this email anytime to view it here now or revisit it later.");
+  expect(freshHtml).toContain("Sign in to view your code");
+  expect(freshHtml).toContain("Use a different email");
+
+  const resentHtml = renderToStaticMarkup(
+    <DomainEmailSentCard
+      eventName="Fiserv Workshop"
+      email="nader@fiserv.com"
+      alreadyClaimed={true}
+      codeCount={2}
+      returnUrl="/fiserv"
+      onReset={() => {}}
+    />
+  );
+  expect(resentHtml).toContain("Code resent");
+  expect(resentHtml).toContain("We resent your codes to");
+  expect(resentHtml).toContain("Sign in to view your codes");
 });
 
 test("wrong-domain signed-in user sees a clear domain mismatch message", () => {

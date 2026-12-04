@@ -457,7 +457,7 @@ export function ClaimAccessPicker({
       </ToggleGroup>
       <FieldDescription id={`${id}-description`}>
         {value === "domain"
-          ? "No participant list needed. Any employee who signs in with a verified work email on an allowed domain gets one code."
+          ? "No participant list needed. Any employee can enter their work email on an allowed domain to have their code emailed — no sign-in required."
           : value === "dynamic"
             ? `No participant list needed. Anyone who signs in from the claim URL or QR code gets one code per ${byHandle ? "X account" : "email address"}.`
             : byHandle
