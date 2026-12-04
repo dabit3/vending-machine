@@ -92,7 +92,10 @@ import {
   hasAllowedDomains,
   matchesAllowedDomain,
 } from "@/lib/allowed-domains";
-import { normalizeIdentityKey } from "@/lib/attendee-identity";
+import {
+  isValidEmailAddress,
+  normalizeIdentityKey,
+} from "@/lib/attendee-identity";
 
 type ClaimedCode = {
   code: string;
@@ -353,7 +356,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
     e.preventDefault();
     if (!event || !isDomainEmailEvent || domainSubmitting) return;
     const normalized = normalizeIdentityKey("email", domainEmail);
-    if (!normalized) {
+    if (!normalized || !isValidEmailAddress(normalized)) {
       setDomainError("Enter a valid email address.");
       return;
     }

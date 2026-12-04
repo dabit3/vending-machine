@@ -442,6 +442,18 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
     expect(
       await t.mutation(api.claims.claimByDomainEmail, {
         slug: domainSlug,
+        email: "alice@foo@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Enter a valid email address." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "alice foo@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Enter a valid email address." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
         email: "alice@gmail.com",
       })
     ).toMatchObject({

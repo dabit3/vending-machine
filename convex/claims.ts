@@ -18,6 +18,7 @@ import { notExpired } from "./codeExpiry";
 import { eventIdentity, resolveViewer, viewerEmail } from "./identity";
 import {
   canonicalIdentityKey,
+  isValidEmailAddress,
   normalizeIdentityKey,
 } from "../lib/attendee-identity";
 import { cleanClaimantName } from "../lib/claimant-name";
@@ -1678,7 +1679,7 @@ export const claimByDomainEmail = mutation({
     }
 
     const key = normalizeIdentityKey("email", args.email);
-    if (!key) {
+    if (!key || !isValidEmailAddress(key)) {
       return { ok: false as const, error: "Enter a valid email address." };
     }
 
