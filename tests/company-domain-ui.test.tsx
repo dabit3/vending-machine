@@ -132,37 +132,35 @@ test("signed-out sold-out company domain claim page shows sold-out notice and si
   expect(html).not.toContain("Email my code");
 });
 
-test("DomainEmailSentCard shows inbox confirmation, sign-in CTA, and resend wording", () => {
-  const freshHtml = renderToStaticMarkup(
+test("DomainEmailSentCard shows inbox confirmation, sign-in CTA, and plural wording", () => {
+  const singleHtml = renderToStaticMarkup(
     <DomainEmailSentCard
       eventName="Fiserv Workshop"
       email="nader@fiserv.com"
-      alreadyClaimed={false}
       codeCount={1}
       returnUrl="/fiserv"
       onReset={() => {}}
     />
   );
-  expect(freshHtml).toContain("Check your inbox");
-  expect(freshHtml).toContain("Code sent");
-  expect(freshHtml).toContain("nader@fiserv.com");
-  expect(freshHtml).toContain("Sign in with this email anytime to view it here now or revisit it later.");
-  expect(freshHtml).toContain("Sign in to view your code");
-  expect(freshHtml).toContain("Use a different email");
+  expect(singleHtml).toContain("Check your inbox");
+  expect(singleHtml).toContain("Code sent");
+  expect(singleHtml).toContain("nader@fiserv.com");
+  expect(singleHtml).toContain("Sign in with this email anytime to view it here now or revisit it later.");
+  expect(singleHtml).toContain("Sign in to view your code");
+  expect(singleHtml).toContain("Use a different email");
 
-  const resentHtml = renderToStaticMarkup(
+  const pluralHtml = renderToStaticMarkup(
     <DomainEmailSentCard
       eventName="Fiserv Workshop"
       email="nader@fiserv.com"
-      alreadyClaimed={true}
       codeCount={2}
       returnUrl="/fiserv"
       onReset={() => {}}
     />
   );
-  expect(resentHtml).toContain("Code resent");
-  expect(resentHtml).toContain("We resent your codes to");
-  expect(resentHtml).toContain("Sign in to view your codes");
+  expect(pluralHtml).toContain("Code sent");
+  expect(pluralHtml).toContain("We sent your codes to");
+  expect(pluralHtml).toContain("Sign in to view your codes");
 });
 
 test("wrong-domain signed-in user sees a clear domain mismatch message", () => {

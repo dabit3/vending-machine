@@ -1721,7 +1721,7 @@ export const claimByDomainEmail = mutation({
       return {
         ok: false as const,
         error:
-          "A code for this event has already been claimed with this email address. Check your inbox or sign in to view your code.",
+          "This email address isn't eligible to claim a code for this event right now. Sign in with this email for details.",
       };
     }
 
@@ -1740,7 +1740,6 @@ export const claimByDomainEmail = mutation({
       return {
         ok: true as const,
         email: key,
-        alreadyClaimed: true,
         codeCount: existingCodes.length,
       };
     }
@@ -1750,7 +1749,8 @@ export const claimByDomainEmail = mutation({
       if (cooldown.eligibleAt !== undefined) {
         return {
           ok: false as const,
-          error: `You already claimed codes at ${cooldown.recent} events in the past ${CLAIM_WINDOW_DAYS} days, so those credits should already be in your account. Your limit lifts on ${formatClaimDate(cooldown.eligibleAt)}.`,
+          error:
+            "This email address isn't eligible to claim a code for this event right now. Sign in with this email for details.",
         };
       }
     }
@@ -1781,7 +1781,6 @@ export const claimByDomainEmail = mutation({
           return {
             ok: true as const,
             email: key,
-            alreadyClaimed: true,
             codeCount: existingCodes.length,
           };
         }
@@ -1853,7 +1852,6 @@ export const claimByDomainEmail = mutation({
     return {
       ok: true as const,
       email: key,
-      alreadyClaimed: false,
       codeCount: allCodes.length,
     };
   },

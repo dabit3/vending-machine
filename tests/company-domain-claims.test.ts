@@ -288,11 +288,11 @@ test("unauthenticated claimByDomainEmail emails a code, resends same code on rep
     expect(first).toEqual({
       ok: true,
       email: "nader@fiserv.com",
-      alreadyClaimed: false,
       codeCount: 1,
     });
     expect("code" in first).toBe(false);
     expect("codes" in first).toBe(false);
+    expect("alreadyClaimed" in first).toBe(false);
 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(sentPayloads).toHaveLength(1);
@@ -312,7 +312,6 @@ test("unauthenticated claimByDomainEmail emails a code, resends same code on rep
     expect(second).toEqual({
       ok: true,
       email: "nader@fiserv.com",
-      alreadyClaimed: true,
       codeCount: 1,
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -330,7 +329,7 @@ test("unauthenticated claimByDomainEmail emails a code, resends same code on rep
     });
     expect(alias).toMatchObject({
       ok: false,
-      error: expect.stringContaining("already been claimed"),
+      error: expect.stringContaining("isn't eligible"),
     });
 
     // Signing in later with the same verified email shows the claimed code on the event page and /my-codes.
@@ -453,7 +452,6 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
     expect(allRes).toEqual({
       ok: true,
       email: "alice@acme.com",
-      alreadyClaimed: false,
       codeCount: 2,
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -468,7 +466,6 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
     expect(repeatAll).toEqual({
       ok: true,
       email: "alice@acme.com",
-      alreadyClaimed: true,
       codeCount: 2,
     });
     await t.finishAllScheduledFunctions(vi.runAllTimers);

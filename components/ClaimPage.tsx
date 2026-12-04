@@ -115,7 +115,6 @@ type ClaimResult =
 
 type DomainClaimSent = {
   email: string;
-  alreadyClaimed: boolean;
   codeCount: number;
 };
 
@@ -380,14 +379,9 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
       }
       setDomainSent({
         email: res.email,
-        alreadyClaimed: res.alreadyClaimed,
         codeCount: res.codeCount,
       });
-      toast.success(
-        res.alreadyClaimed
-          ? `Code resent to ${res.email}`
-          : `Code emailed to ${res.email}`,
-      );
+      toast.success(`Code emailed to ${res.email}`);
     } catch {
       setDomainError("Something went wrong. Please try again.");
     } finally {
@@ -516,7 +510,6 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
             <DomainEmailSentCard
               eventName={event.name}
               email={domainSent.email}
-              alreadyClaimed={domainSent.alreadyClaimed}
               codeCount={domainSent.codeCount}
               instructions={event.claimInstructions}
               contactEmail={event.contactEmail}
@@ -1275,7 +1268,6 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
 export function DomainEmailSentCard({
   eventName,
   email,
-  alreadyClaimed,
   codeCount,
   instructions,
   contactEmail,
@@ -1284,7 +1276,6 @@ export function DomainEmailSentCard({
 }: {
   eventName: string;
   email: string;
-  alreadyClaimed: boolean;
   codeCount: number;
   instructions?: string;
   contactEmail?: string;
@@ -1300,14 +1291,13 @@ export function DomainEmailSentCard({
       <CardHeader className="gap-3 pt-(--card-spacing)">
         <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-brand">
           <MailCheck className="size-4 shrink-0" aria-hidden />
-          <span>{alreadyClaimed ? "Code resent" : "Code sent"}</span>
+          <span>Code sent</span>
         </div>
         <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em]">
           Check your inbox
         </CardTitle>
         <CardDescription className="text-base leading-relaxed text-muted-foreground">
-          We {alreadyClaimed ? "resent" : "sent"} your{" "}
-          {plural ? "codes" : "code"} to{" "}
+          We sent your {plural ? "codes" : "code"} to{" "}
           <span className="font-medium text-foreground">{email}</span>. Sign in
           with this email anytime to view {plural ? "them" : "it"} here now or
           revisit {plural ? "them" : "it"} later.
