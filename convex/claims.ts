@@ -719,7 +719,9 @@ export const claim = mutation({
     }
 
     const firstRead =
-      !!event.claimInstructions && allowed.instructionsViewedAt === undefined;
+      claimedRows.length === 0 &&
+      !!event.claimInstructions &&
+      allowed.instructionsViewedAt === undefined;
     if (firstRead && !args.instructionsRead) {
       return {
         ok: false as const,
@@ -729,10 +731,12 @@ export const claim = mutation({
 
     // Only dynamic and domain-restricted events ask for a name; list events
     // never show the field, so a name sent there is ignored rather than
-    // written onto the list.
+    // written onto the list. Collecting remaining blocks on an already-started
+    // "all"-mode claim (e.g. after an unauthenticated domain-email claim) skips
+    // the initial name prompt because the Receipt screen doesn't show one.
     const selfEnrolling = Boolean(event.dynamic || domainRestricted);
     const name = selfEnrolling ? cleanClaimantName(args.name) : undefined;
-    if (selfEnrolling && !name && !allowed.name) {
+    if (selfEnrolling && claimedRows.length === 0 && !name && !allowed.name) {
       return {
         ok: false as const,
         error: "Enter your name to claim your code.",

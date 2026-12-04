@@ -502,3 +502,78 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
     vi.useRealTimers();
   }
 });
+
+test("signed-in attendee can collect remaining all-mode blocks after a partial domain-email claim", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: "email_3" }), { status: 200 }))
+    );
+
+    const { t, admin } = await setupAdmin();
+    const { id: eventId, slug } = await admin.mutation(api.events.create, {
+      name: "Acme Partial All",
+      allowedDomains: ["acme.com"],
+      claimMode: "all",
+      claimInstructions: "Redeem at checkout.",
+      codeBlocks: [
+        { name: "Pro", codes: ["PRO-1"] },
+        { name: "Max", codes: ["MAX-1"] },
+      ],
+    });
+
+    // Claim Max first with Bob so only Pro is in stock for Alice's domain-email claim.
+    const bob = t.withIdentity({
+      subject: "bob-1",
+      email: "bob@acme.com",
+      emailVerified: true,
+    });
+    await bob.mutation(api.claims.claim, {
+      slug,
+      name: "Bob",
+      instructionsRead: true,
+    });
+    // Restock only Pro so Alice gets Pro via domain email.
+    await admin.mutation(api.codes.add, {
+      eventId,
+      codes: ["PRO-2"],
+      codeType: "Pro",
+    });
+
+    const partial = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "alice@acme.com",
+    });
+    expect(partial).toEqual({
+      ok: true,
+      email: "alice@acme.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    // Later Max is restocked; Alice signs in and clicks "Dispense it now" without
+    // re-entering a name or re-acknowledging instructions.
+    await admin.mutation(api.codes.add, {
+      eventId,
+      codes: ["MAX-2"],
+      codeType: "Max",
+    });
+    const alice = t.withIdentity({
+      subject: "alice-1",
+      email: "alice@acme.com",
+      emailVerified: true,
+    });
+    const collected = await alice.mutation(api.claims.claim, { slug });
+    expect(collected).toMatchObject({ ok: true, alreadyClaimed: false });
+    if (collected.ok) {
+      expect(collected.codes?.map((c) => c.code).sort()).toEqual([
+        "MAX-2",
+        "PRO-2",
+      ]);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+});
