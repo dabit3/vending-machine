@@ -26,6 +26,12 @@ export function normalizeXHandle(raw: string): string | null {
   return X_HANDLE.test(value) ? `@${value}` : null;
 }
 
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isValidEmailAddress(raw: string): boolean {
+  return SIMPLE_EMAIL_RE.test(raw.trim().toLowerCase());
+}
+
 export function normalizeEmail(raw: string): string | null {
   const value = raw.trim().toLowerCase();
   return value.includes("@") && !value.startsWith("@") ? value : null;

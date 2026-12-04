@@ -84,9 +84,11 @@ export function hasAllowedDomains(
 // (such as "@handle" X keys).
 export function emailDomain(email: string): string | null {
   const value = email.trim().toLowerCase();
-  if (!value || value.startsWith("@")) return null;
-  const at = value.lastIndexOf("@");
-  if (at <= 0 || at === value.length - 1) return null;
+  if (!value || value.startsWith("@") || /\s/.test(value)) return null;
+  const at = value.indexOf("@");
+  if (at <= 0 || at === value.length - 1 || value.indexOf("@", at + 1) !== -1) {
+    return null;
+  }
   return value.slice(at + 1);
 }
 

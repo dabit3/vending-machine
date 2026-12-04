@@ -35,10 +35,10 @@ export function SignInHint({
     return (
       <Alert className={hintSpacing}>
         <Mail />
-        <AlertTitle>Sign in with your {domainsLabel} work email</AlertTitle>
+        <AlertTitle>Enter your {domainsLabel} work email</AlertTitle>
         <AlertDescription>
-          Only verified {domainsLabel} email addresses can claim a code from
-          this link, one per email address.
+          We&apos;ll email your code to any {domainsLabel} address — no sign-in
+          needed. One per email address.
         </AlertDescription>
       </Alert>
     );

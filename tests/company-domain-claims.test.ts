@@ -1,5 +1,5 @@
 import { convexTest } from "convex-test";
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
 import {
@@ -10,6 +10,12 @@ import {
   normalizeDomain,
   parseAllowedDomains,
 } from "../lib/allowed-domains";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const modules = import.meta.glob("../convex/**/*.ts");
 
@@ -250,4 +256,336 @@ test("admin create/update validates allowedDomains and rejects X-handle combinat
   const cleared = await admin.query(api.events.get, { id });
   expect(cleared?.allowedDomains).toBeUndefined();
   expect(cleared?.dynamic).toBeUndefined();
+});
+
+test("unauthenticated claimByDomainEmail emails a code, resends same code on repeat, and lets user view it after signing in", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    const sentPayloads: Array<{ to: string[]; text: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: { body?: string }) => {
+        if (init?.body) {
+          sentPayloads.push(JSON.parse(init.body));
+        }
+        return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+      })
+    );
+
+    const { t, admin } = await setupAdmin();
+    const { id: eventId, slug } = await admin.mutation(api.events.create, {
+      name: "Fiserv Workshop",
+      allowedDomains: ["fiserv.com"],
+      codeBlocks: [{ codes: ["FISERV-1", "FISERV-2"] }],
+    });
+
+    // Unauthenticated call with matching domain succeeds without returning the code.
+    const first = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "  Nader@Fiserv.com ",
+    });
+    expect(first).toEqual({
+      ok: true,
+      email: "nader@fiserv.com",
+      codeCount: 1,
+    });
+    expect("code" in first).toBe(false);
+    expect("codes" in first).toBe(false);
+    expect("alreadyClaimed" in first).toBe(false);
+
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0].to).toEqual(["nader@fiserv.com"]);
+
+    const codesAfterFirst = await admin.query(api.codes.list, { eventId });
+    const claimed = codesAfterFirst.filter((c) => c.claimedBy === "nader@fiserv.com");
+    expect(claimed).toHaveLength(1);
+    const assignedCode = claimed[0].code;
+    expect(sentPayloads[0].text).toContain(assignedCode);
+
+    // Immediate repeat within the resend cooldown does not flood the inbox.
+    const throttled = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "nader@fiserv.com",
+    });
+    expect(throttled).toEqual({
+      ok: true,
+      email: "nader@fiserv.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(1);
+
+    // Repeat entry after the cooldown resends the same code rather than issuing a new one.
+    vi.advanceTimersByTime(2 * 60 * 1000 + 1000);
+    const second = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "nader@fiserv.com",
+    });
+    expect(second).toEqual({
+      ok: true,
+      email: "nader@fiserv.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(2);
+    expect(sentPayloads[1].to).toEqual(["nader@fiserv.com"]);
+    expect(sentPayloads[1].text).toContain(assignedCode);
+
+    const codesAfterSecond = await admin.query(api.codes.list, { eventId });
+    expect(codesAfterSecond.filter((c) => c.claimedBy)).toHaveLength(1);
+
+    // Alias of the same email cannot claim a second code.
+    const alias = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "nader+second@fiserv.com",
+    });
+    expect(alias).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("isn't eligible"),
+    });
+
+    // Signing in later with the same verified email shows the claimed code on the event page and /my-codes.
+    const signedInNader = t.withIdentity({
+      subject: "nader-1",
+      email: "nader@fiserv.com",
+      emailVerified: true,
+    });
+    const elig = await signedInNader.query(api.claims.eligibility, { slug });
+    expect(elig).toMatchObject({
+      eligible: true,
+      identity: "nader@fiserv.com",
+      claimed: { code: assignedCode },
+    });
+    const myCodes = await signedInNader.query(api.codes.mine, {});
+    expect(myCodes?.map((c) => c.code)).toEqual([assignedCode]);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, and all-mode", async () => {
+  vi.useFakeTimers();
+  try {
+    const { t, admin } = await setupAdmin();
+    const { slug: listSlug } = await admin.mutation(api.events.create, {
+      name: "List Event",
+      codeBlocks: [{ codes: ["LIST-1"] }],
+    });
+    const { slug: dynamicSlug } = await admin.mutation(api.events.create, {
+      name: "Dynamic Event",
+      dynamic: true,
+      codeBlocks: [{ codes: ["DYN-1"] }],
+    });
+    const { id: domainEventId, slug: domainSlug } = await admin.mutation(
+      api.events.create,
+      {
+        name: "Acme All",
+        allowedDomains: ["acme.com"],
+        claimMode: "all",
+        codeBlocks: [
+          { name: "Pro", codes: ["PRO-1"] },
+          { name: "Max", codes: ["MAX-1"] },
+        ],
+      }
+    );
+
+    // Fails cleanly without dispensing if RESEND_API_KEY is unset.
+    vi.stubEnv("RESEND_API_KEY", "");
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "alice@acme.com",
+      })
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Email delivery isn't configured"),
+    });
+    const untouched = await admin.query(api.codes.list, { eventId: domainEventId });
+    expect(untouched.every((c) => !c.claimedBy)).toBe(true);
+
+    // Enable Resend for remaining checks.
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    const sentPayloads: Array<{ to: string[]; text: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: unknown, init?: { body?: string }) => {
+        if (init?.body) {
+          sentPayloads.push(JSON.parse(init.body));
+        }
+        return new Response(JSON.stringify({ id: "email_2" }), { status: 200 });
+      })
+    );
+
+    // Non-domain events reject unauthenticated domain-email claims.
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: listSlug,
+        email: "alice@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Sign in to claim your code." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: dynamicSlug,
+        email: "alice@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Sign in to claim your code." });
+
+    // Invalid email and wrong domain rejected.
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "not-an-email",
+      })
+    ).toMatchObject({ ok: false, error: "Enter a valid email address." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "alice@foo@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Enter a valid email address." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "alice foo@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: "Enter a valid email address." });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "alice@gmail.com",
+      })
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("@acme.com"),
+    });
+
+    // Blacklisted address rejected.
+    await admin.mutation(api.blacklist.add, { email: "blocked@acme.com" });
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "blocked@acme.com",
+      })
+    ).toMatchObject({ ok: false, error: expect.stringContaining("not eligible") });
+
+    // "all" mode dispenses both blocks and emails both, then resends both on repeat.
+    const allRes = await t.mutation(api.claims.claimByDomainEmail, {
+      slug: domainSlug,
+      email: "alice@acme.com",
+    });
+    expect(allRes).toEqual({
+      ok: true,
+      email: "alice@acme.com",
+      codeCount: 2,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0].text).toContain("PRO-1");
+    expect(sentPayloads[0].text).toContain("MAX-1");
+
+    vi.advanceTimersByTime(2 * 60 * 1000 + 1000);
+    const repeatAll = await t.mutation(api.claims.claimByDomainEmail, {
+      slug: domainSlug,
+      email: "alice@acme.com",
+    });
+    expect(repeatAll).toEqual({
+      ok: true,
+      email: "alice@acme.com",
+      codeCount: 2,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(sentPayloads).toHaveLength(2);
+    expect(sentPayloads[1].text).toContain("PRO-1");
+    expect(sentPayloads[1].text).toContain("MAX-1");
+
+    // Out of stock for a second user.
+    expect(
+      await t.mutation(api.claims.claimByDomainEmail, {
+        slug: domainSlug,
+        email: "bob@acme.com",
+      })
+    ).toMatchObject({
+      ok: false,
+      error: "All codes for this event have been claimed.",
+    });
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("signed-in attendee can collect remaining all-mode blocks after a partial domain-email claim", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: "email_3" }), { status: 200 }))
+    );
+
+    const { t, admin } = await setupAdmin();
+    const { id: eventId, slug } = await admin.mutation(api.events.create, {
+      name: "Acme Partial All",
+      allowedDomains: ["acme.com"],
+      claimMode: "all",
+      claimInstructions: "Redeem at checkout.",
+      codeBlocks: [
+        { name: "Pro", codes: ["PRO-1"] },
+        { name: "Max", codes: ["MAX-1"] },
+      ],
+    });
+
+    // Claim Max first with Bob so only Pro is in stock for Alice's domain-email claim.
+    const bob = t.withIdentity({
+      subject: "bob-1",
+      email: "bob@acme.com",
+      emailVerified: true,
+    });
+    await bob.mutation(api.claims.claim, {
+      slug,
+      name: "Bob",
+      instructionsRead: true,
+    });
+    // Restock only Pro so Alice gets Pro via domain email.
+    await admin.mutation(api.codes.add, {
+      eventId,
+      codes: ["PRO-2"],
+      codeType: "Pro",
+    });
+
+    const partial = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "alice@acme.com",
+    });
+    expect(partial).toEqual({
+      ok: true,
+      email: "alice@acme.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    // Later Max is restocked; Alice signs in and clicks "Dispense it now" without
+    // re-entering a name or re-acknowledging instructions.
+    await admin.mutation(api.codes.add, {
+      eventId,
+      codes: ["MAX-2"],
+      codeType: "Max",
+    });
+    const alice = t.withIdentity({
+      subject: "alice-1",
+      email: "alice@acme.com",
+      emailVerified: true,
+    });
+    const collected = await alice.mutation(api.claims.claim, { slug });
+    expect(collected).toMatchObject({ ok: true, alreadyClaimed: false });
+    if (collected.ok) {
+      expect(collected.codes?.map((c) => c.code).sort()).toEqual([
+        "MAX-2",
+        "PRO-2",
+      ]);
+    }
+  } finally {
+    vi.useRealTimers();
+  }
 });

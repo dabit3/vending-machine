@@ -18,6 +18,7 @@ import { notExpired } from "./codeExpiry";
 import { eventIdentity, resolveViewer, viewerEmail } from "./identity";
 import {
   canonicalIdentityKey,
+  isValidEmailAddress,
   normalizeIdentityKey,
 } from "../lib/attendee-identity";
 import { cleanClaimantName } from "../lib/claimant-name";
@@ -719,7 +720,9 @@ export const claim = mutation({
     }
 
     const firstRead =
-      !!event.claimInstructions && allowed.instructionsViewedAt === undefined;
+      claimedRows.length === 0 &&
+      !!event.claimInstructions &&
+      allowed.instructionsViewedAt === undefined;
     if (firstRead && !args.instructionsRead) {
       return {
         ok: false as const,
@@ -729,10 +732,12 @@ export const claim = mutation({
 
     // Only dynamic and domain-restricted events ask for a name; list events
     // never show the field, so a name sent there is ignored rather than
-    // written onto the list.
+    // written onto the list. Collecting remaining blocks on an already-started
+    // "all"-mode claim (e.g. after an unauthenticated domain-email claim) skips
+    // the initial name prompt because the Receipt screen doesn't show one.
     const selfEnrolling = Boolean(event.dynamic || domainRestricted);
     const name = selfEnrolling ? cleanClaimantName(args.name) : undefined;
-    if (selfEnrolling && !name && !allowed.name) {
+    if (selfEnrolling && claimedRows.length === 0 && !name && !allowed.name) {
       return {
         ok: false as const,
         error: "Enter your name to claim your code.",
@@ -1643,6 +1648,219 @@ export const redeemWalkUpToken = mutation({
       identity,
       codes: dispensedCodes,
       ...(emailedTo ? { emailedTo } : {}),
+    };
+  },
+});
+
+const DOMAIN_EMAIL_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
+
+// Public unauthenticated claim mutation for company-domain events. Validates
+// that the email matches an allowed domain, dispenses (or reuses) the
+// attendee's code(s), records the claim on the backend, and emails the code(s)
+// via Resend. Never returns the code value(s) to the browser so knowing
+// someone else's work email cannot reveal their code; signing in with that
+// verified email later shows the claimed code(s) on the event page and /my-codes.
+export const claimByDomainEmail = mutation({
+  args: {
+    slug: v.string(),
+    email: v.string(),
+    codeType: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const event = await ctx.db
+      .query("events")
+      .withIndex("by_slug", (q) => q.eq("slug", args.slug))
+      .unique();
+    if (!event) {
+      return { ok: false as const, error: "Event not found." };
+    }
+    if (!hasAllowedDomains(event) || eventIdentity(event) !== "email") {
+      return { ok: false as const, error: "Sign in to claim your code." };
+    }
+
+    const key = normalizeIdentityKey("email", args.email);
+    if (!key || !isValidEmailAddress(key)) {
+      return { ok: false as const, error: "Enter a valid email address." };
+    }
+
+    if (!matchesAllowedDomain(key, event.allowedDomains)) {
+      return {
+        ok: false as const,
+        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+      };
+    }
+
+    if (!process.env.RESEND_API_KEY) {
+      return {
+        ok: false as const,
+        error:
+          "Email delivery isn't configured right now. Sign in with your work email to claim your code directly.",
+      };
+    }
+
+    if (await isBlacklisted(ctx, key)) {
+      await recordBlacklistHit(ctx, event._id, key);
+      const pendingFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", event._id).eq("email", key)
+        )
+        .unique();
+      if (pendingFlag) {
+        await ctx.db.delete(pendingFlag._id);
+      }
+      return {
+        ok: false as const,
+        error: `${key} is not eligible to claim a code for this event.`,
+      };
+    }
+
+    const existing = await findParticipantRow(ctx, event, key);
+    if (existing && existing.blockedAt !== undefined) {
+      return {
+        ok: false as const,
+        error: `${key} is not eligible to claim a code for this event.`,
+      };
+    }
+
+    const claimedRows = await claimedHere(ctx, event, key);
+    if (claimedRows.length === 0 && (await canonicalClaimedHere(ctx, event, key))) {
+      return {
+        ok: false as const,
+        error:
+          "This email address isn't eligible to claim a code for this event right now. Sign in with this email for details.",
+      };
+    }
+
+    const now = Date.now();
+    const resendExistingCodes = async () => {
+      const existingCodes = await Promise.all(
+        claimedRows.map((c) => describeCode(ctx, event, c))
+      );
+      const lastSent =
+        existing?.lastClaimEmailSentAt ??
+        claimedRows.reduce((max, c) => Math.max(max, c.claimedAt ?? 0), 0);
+      if (now - lastSent >= DOMAIN_EMAIL_RESEND_COOLDOWN_MS) {
+        if (existing) {
+          await ctx.db.patch(existing._id, { lastClaimEmailSentAt: now });
+        }
+        await scheduleClaimEmail(ctx, event, key, existingCodes);
+        await logAudit(ctx, {
+          eventId: event._id,
+          action: "domain_email_resend",
+          subjectEmail: key,
+          details: `Resent ${existingCodes.length} claimed ${existingCodes.length === 1 ? "code" : "codes"} via domain email`,
+        });
+      }
+      return {
+        ok: true as const,
+        email: key,
+        codeCount: existingCodes.length,
+      };
+    };
+
+    const all = dispensesAll(event);
+    if (claimedRows.length > 0 && !all) {
+      return await resendExistingCodes();
+    }
+
+    if (claimedRows.length === 0 && !cooldownWaived(existing)) {
+      const cooldown = await claimHistory(ctx, key);
+      if (cooldown.eligibleAt !== undefined) {
+        return {
+          ok: false as const,
+          error:
+            "This email address isn't eligible to claim a code for this event right now. Sign in with this email for details.",
+        };
+      }
+    }
+
+    const reserved = await reservedFor(ctx, event, key);
+    const toDispense: Doc<"codes">[] = [];
+    if (all) {
+      const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
+      for (const block of openBlocks(event)) {
+        if (have.has(block ?? "")) continue;
+        const next = await nextForBlock(ctx, event, block, reserved);
+        if (!next) continue;
+        have.add(next.codeType ?? "");
+        toDispense.push(next);
+      }
+      if (toDispense.length === 0) {
+        if (claimedRows.length > 0) {
+          return await resendExistingCodes();
+        }
+        return {
+          ok: false as const,
+          error: "All codes for this event have been claimed.",
+        };
+      }
+    } else {
+      const requestedType = args.codeType?.trim() || undefined;
+      const reservedMatch =
+        requestedType !== undefined
+          ? reserved.find((c) => (c.codeType ?? "") === requestedType)
+          : reserved[0];
+      const available =
+        reservedMatch ?? (await nextAvailable(ctx, event, requestedType));
+      if (!available) {
+        return {
+          ok: false as const,
+          error:
+            requestedType !== undefined
+              ? `All "${requestedType}" codes for this event have been claimed.`
+              : "All codes for this event have been claimed.",
+        };
+      }
+      toDispense.push(available);
+    }
+
+    const canonical = canonicalIdentityKey(key);
+    if (!existing) {
+      await ctx.db.insert("emails", {
+        eventId: event._id,
+        email: key,
+        canonicalEmail: canonical,
+        lastClaimEmailSentAt: now,
+      });
+      const staleFlag = await ctx.db
+        .query("flaggedEmails")
+        .withIndex("by_event_email", (q) =>
+          q.eq("eventId", event._id).eq("email", key)
+        )
+        .unique();
+      if (staleFlag) {
+        await ctx.db.delete(staleFlag._id);
+      }
+    } else {
+      await ctx.db.patch(existing._id, { lastClaimEmailSentAt: now });
+    }
+
+    for (const code of toDispense) {
+      await ctx.db.patch(code._id, {
+        claimedBy: key,
+        claimedByCanonical: canonical,
+        claimedAt: now,
+        reservedFor: undefined,
+      });
+    }
+
+    const allCodes = await Promise.all(
+      (await claimedHere(ctx, event, key)).map((c) =>
+        describeCode(ctx, event, c)
+      )
+    );
+    await scheduleClaimEmail(ctx, event, key, allCodes);
+    await logAudit(ctx, {
+      eventId: event._id,
+      action: "domain_email_claim",
+      subjectEmail: key,
+      details: `Dispensed ${toDispense.length} ${toDispense.length === 1 ? "code" : "codes"} via domain email without sign-in`,
+    });
+    return {
+      ok: true as const,
+      email: key,
+      codeCount: allCodes.length,
     };
   },
 });
