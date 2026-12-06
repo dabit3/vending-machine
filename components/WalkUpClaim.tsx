@@ -183,7 +183,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
   }
   if (event === undefined) {
     return (
-      <div className="mx-auto w-full max-w-xl">
+      <div className="mx-auto w-full max-w-xl sm:max-w-lg">
         <Skeleton className="h-96 rounded-xl" />
       </div>
     );
@@ -363,7 +363,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
 
   return (
     <div
-      className="mx-auto flex w-full max-w-xl flex-col gap-8"
+      className="mx-auto flex w-full max-w-xl flex-col gap-8 sm:max-w-lg sm:gap-6"
       data-prevent-auto-reload={
         pending || showQr || submitting || generatingQr ? "true" : undefined
       }
@@ -379,7 +379,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
           <ArrowLeft data-icon="inline-start" />
           Manage event
         </Button>
-        <h1 className="mt-3 font-heading text-4xl font-semibold tracking-[-0.02em] wrap-anywhere sm:text-5xl">
+        <h1 className="mt-3 font-heading text-4xl font-semibold tracking-[-0.02em] wrap-anywhere">
           {event.name}
         </h1>
       </div>
@@ -393,16 +393,16 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
         >
           <Card
             inert={showQr || undefined}
-            className="gap-0 py-0 backface-hidden [grid-area:1/1] [--card-spacing:--spacing(7)] sm:[--card-spacing:--spacing(10)]"
+            className="gap-0 py-0 backface-hidden [grid-area:1/1] [--card-spacing:--spacing(7)] sm:[--card-spacing:--spacing(8)]"
           >
             <CardHeader className="gap-2.5 pt-(--card-spacing)">
               <span className="eyebrow text-sm text-muted-foreground">
                 Walk-up claim
               </span>
-              <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] sm:text-4xl">
+              <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em]">
                 {pending ? "Confirm recipient" : "Dispense a code"}
               </CardTitle>
-              <CardDescription className="text-base leading-relaxed sm:text-lg">
+              <CardDescription className="text-base leading-relaxed">
                 {pending
                   ? byHandle
                     ? "Double-check the handle — confirming dispenses a real code right away."
@@ -415,7 +415,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
             <CardContent className="py-(--card-spacing)">
               {event.soldOut ? (
                 <Alert className="mb-5">
-                  <AlertDescription className="text-sm sm:text-base">
+                  <AlertDescription className="text-sm">
                     No open codes remain in this event. Attendees who already
                     claimed can still get a fresh pickup QR.
                   </AlertDescription>
@@ -436,7 +436,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     <div className="text-sm text-muted-foreground">
                       {byHandle ? "X handle" : "Email address"}
                     </div>
-                    <div className="mt-1.5 font-mono text-xl font-semibold break-all sm:text-2xl">
+                    <div className="mt-1.5 font-mono text-xl font-semibold break-all">
                       {pending.email}
                     </div>
                     {pending.codeType ? (
@@ -453,7 +453,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       ref={confirmRef}
                       type="button"
                       size="lg"
-                      className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                      className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                       disabled={submitting}
                       aria-busy={submitting}
                       onClick={handleConfirm}
@@ -476,7 +476,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       type="button"
                       variant="outline"
                       size="lg"
-                      className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                      className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                       disabled={submitting}
                       onClick={() => setPending(null)}
                     >
@@ -495,7 +495,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder={labels.inputPlaceholder}
-                    className="h-16 px-4 text-xl sm:text-2xl md:text-2xl"
+                    className="h-16 px-4 text-xl sm:h-14 md:text-xl"
                     autoComplete="off"
                     autoCapitalize="none"
                     spellCheck={false}
@@ -551,7 +551,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                                 radios?.[nextIndex]?.focus();
                               }}
                               className={cn(
-                                "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-base transition-colors sm:text-lg",
+                                "flex items-center justify-between rounded-xl border px-4 py-3.5 text-left text-base transition-colors sm:py-3",
                                 selected
                                   ? "border-foreground bg-muted/60 font-medium text-foreground"
                                   : "border-border text-muted-foreground hover:border-border-strong hover:text-foreground",
@@ -574,7 +574,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                   <Button
                     type="submit"
                     size="lg"
-                    className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                    className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                     disabled={!email.trim()}
                   >
                     <UserPlus data-icon="inline-start" />
@@ -591,7 +591,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     type="button"
                     variant="outline"
                     size="lg"
-                    className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                    className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                     disabled={event.soldOut || generatingQr}
                     aria-busy={generatingQr}
                     onClick={() => handleGenerateSelfClaimQr(activeCodeType)}
@@ -615,7 +615,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
 
           <Card
             inert={!showQr || undefined}
-            className="gap-0 rotate-y-180 py-0 backface-hidden [grid-area:1/1] [--card-spacing:--spacing(7)] sm:[--card-spacing:--spacing(10)]"
+            className="gap-0 rotate-y-180 py-0 backface-hidden [grid-area:1/1] [--card-spacing:--spacing(7)] sm:[--card-spacing:--spacing(8)]"
           >
             {selfClaimQr ? (
               <>
@@ -623,7 +623,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                   <span className="eyebrow text-sm text-muted-foreground">
                     One-time self-claim
                   </span>
-                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance">
                     {event.name}
                   </CardTitle>
                   <CardDescription className="text-base leading-relaxed">
@@ -692,7 +692,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     </div>
                   ) : (
                     <>
-                      <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
+                      <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground sm:max-w-[282px]">
                         {selfClaimUrl ? (
                           <QRCodeSVG
                             value={selfClaimUrl}
@@ -707,7 +707,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                           <Skeleton className="aspect-square w-full" />
                         )}
                       </div>
-                      <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
+                      <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground">
                         <span>
                           Single-use link · expires in{" "}
                           <span className="font-mono font-medium text-foreground">
@@ -727,7 +727,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                           : "default"
                       }
                       size="lg"
-                      className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                      className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                       disabled={event.soldOut || generatingQr}
                       aria-busy={generatingQr}
                       onClick={() =>
@@ -788,7 +788,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                   <span className="eyebrow text-sm text-muted-foreground">
                     Scan to pick up
                   </span>
-                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance sm:text-4xl">
+                  <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em] text-balance">
                     {event.name}
                   </CardTitle>
                   {lastDispensed ? (
@@ -802,7 +802,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                   ) : null}
                 </CardHeader>
                 <CardContent className="flex flex-col items-center gap-6 py-(--card-spacing)">
-                  <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground">
+                  <div className="w-full max-w-[302px] rounded-xl border border-border bg-background p-5 text-foreground sm:max-w-[282px]">
                     {pickupUrl ? (
                       <QRCodeSVG
                         value={pickupUrl}
@@ -817,7 +817,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       <Skeleton className="aspect-square w-full" />
                     )}
                   </div>
-                  <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground sm:text-base">
+                  <div className="flex flex-col items-center gap-1.5 text-center text-sm text-muted-foreground">
                     <span>One-time pickup link · no sign-in required</span>
                     {lastDispensed?.emailedTo ? (
                       <span className="inline-flex items-center gap-2">
@@ -830,7 +830,7 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                     ref={addAnotherRef}
                     variant="secondary"
                     size="lg"
-                    className="h-14 w-full text-base sm:text-lg [&_svg:not([class*='size-'])]:size-5"
+                    className="h-14 w-full text-base sm:h-12 [&_svg:not([class*='size-'])]:size-5 sm:[&_svg:not([class*='size-'])]:size-4"
                     onClick={resetToForm}
                     onKeyDown={(e) => {
                       if (e.key === "Escape") {
