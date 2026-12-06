@@ -15,6 +15,7 @@ type MockEvent = {
   eventEndDate?: string;
   claimInstructions?: string;
   dynamic?: boolean;
+  domainRestricted?: boolean;
   allowedDomains?: string[];
   identity: "email" | "x";
   signInMessage?: string;
@@ -168,6 +169,50 @@ test("wrong-domain signed-in user sees a clear domain mismatch message", () => {
   expect(html).toContain("Sign in with your @acme.com or @acme.io email");
   expect(html).toContain("alice@gmail.com");
   expect(html).toContain("allowed company domain");
+});
+
+test("events with more than 3 allowed domains hide the domain list on claim pages", () => {
+  state.event = {
+    ...state.event!,
+    domainRestricted: true,
+    allowedDomains: undefined,
+  };
+
+  // Signed-out view uses generic work-email copy and placeholder.
+  state.signedIn = false;
+  state.eligibility = null;
+  const signedOutHtml = renderToStaticMarkup(<ClaimPage slug="acme" />);
+  expect(signedOutHtml).toContain("Use your work email");
+  expect(signedOutHtml).toContain("you@company.com");
+  expect(signedOutHtml).toContain("Sign in with your work email");
+  expect(signedOutHtml).not.toContain("@acme.com");
+
+  // Signed-in wrong-domain view names the visitor's own domain.
+  state.signedIn = true;
+  state.eligibility = {
+    eligible: false,
+    reason: "wrong_domain",
+    identity: "alice@gmail.com",
+    allowedDomains: undefined,
+  };
+  const wrongDomainHtml = renderToStaticMarkup(<ClaimPage slug="acme" />);
+  expect(wrongDomainHtml).toContain("Use your work email");
+  expect(wrongDomainHtml).toContain("@gmail.com");
+  expect(wrongDomainHtml).toContain(
+    "isn&#x27;t on the list for this event. Switch accounts and sign in with your work email."
+  );
+  expect(wrongDomainHtml).not.toContain("@acme.com");
+
+  // SignInHint also hides the list if >3 domains are passed directly.
+  const hintHtml = renderToStaticMarkup(
+    <SignInHint
+      identity="email"
+      domainRestricted
+      allowedDomains={["a.com", "b.com", "c.com", "d.com"]}
+    />
+  );
+  expect(hintHtml).toContain("Use your work email");
+  expect(hintHtml).not.toContain("@a.com");
 });
 
 test("eligible company domain user sees the name field to claim", () => {

@@ -24,6 +24,7 @@ import { parseOrganizerEmails } from "@/lib/organizer-emails";
 import {
   formatAllowedDomains,
   MAX_ALLOWED_DOMAINS,
+  shouldListAllowedDomains,
   parseAllowedDomains,
 } from "@/lib/allowed-domains";
 import type { AttendeeIdentity } from "@/lib/attendee-identity";
@@ -261,13 +262,16 @@ export default function NewEventForm({
         codeBlocks: codeBlocks(generations),
         claimMode: two ? claimMode : undefined,
       });
+      const domainAudience = shouldListAllowedDomains(parsedDomains.domains)
+        ? `${formatAllowedDomains(parsedDomains.domains)} employees`
+        : `employees from the ${parsedDomains.domains.length} allowed domains`;
       toast.success(`Event “${name}” created`, {
         description: generations.length > 0
           ? accessMode === "domain"
-            ? `Codes are generating in the background. Share the link with ${formatAllowedDomains(parsedDomains.domains)} employees.`
+            ? `Codes are generating in the background. Share the link with ${domainAudience}.`
             : "Codes are generating in the background. Add your attendees while you wait."
           : accessMode === "domain"
-            ? `Share the link with ${formatAllowedDomains(parsedDomains.domains)} employees so they can claim their codes.`
+            ? `Share the link with ${domainAudience} so they can claim their codes.`
             : "Add attendees to let them claim their codes.",
       });
       router.push(`/admin/events/${event.id}`);

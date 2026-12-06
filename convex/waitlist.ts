@@ -10,9 +10,9 @@ import { eventIdentity, resolveViewer } from "./identity";
 import { nextAvailable } from "./claims";
 import { canonicalIdentityKey, isXHandleKey } from "../lib/attendee-identity";
 import {
-  formatAllowedDomains,
   hasAllowedDomains,
   matchesAllowedDomain,
+  wrongDomainError,
 } from "../lib/allowed-domains";
 
 // Attendees not on an event's whitelist can request access. Requests are
@@ -48,7 +48,7 @@ export const requestAccess = mutation({
     ) {
       return {
         ok: false as const,
-        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+        error: wrongDomainError(email, event.allowedDomains, { signIn: true }),
       };
     }
 

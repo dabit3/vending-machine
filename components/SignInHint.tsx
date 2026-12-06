@@ -1,5 +1,8 @@
 import { AtSign, Mail } from "lucide-react";
-import { formatAllowedDomains } from "@/lib/allowed-domains";
+import {
+  formatAllowedDomains,
+  shouldListAllowedDomains,
+} from "@/lib/allowed-domains";
 import type { AttendeeIdentity } from "@/lib/attendee-identity";
 import { MarkdownText } from "@/components/MarkdownText";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,11 +14,13 @@ const hintSpacing = "gap-1 px-3 py-3.5";
 export function SignInHint({
   identity,
   dynamic,
+  domainRestricted,
   allowedDomains,
   message,
 }: {
   identity: AttendeeIdentity;
   dynamic?: boolean;
+  domainRestricted?: boolean;
   allowedDomains?: string[];
   message?: string;
 }) {
@@ -30,8 +35,8 @@ export function SignInHint({
       </Alert>
     );
   }
-  if (allowedDomains && allowedDomains.length > 0) {
-    const domainsLabel = formatAllowedDomains(allowedDomains);
+  if (shouldListAllowedDomains(allowedDomains)) {
+    const domainsLabel = formatAllowedDomains(allowedDomains!);
     return (
       <Alert className={hintSpacing}>
         <Mail />
@@ -39,6 +44,18 @@ export function SignInHint({
         <AlertDescription>
           We&apos;ll email your code to any {domainsLabel} address — no sign-in
           needed. One per email address.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (domainRestricted || (allowedDomains && allowedDomains.length > 0)) {
+    return (
+      <Alert className={hintSpacing}>
+        <Mail />
+        <AlertTitle>Use your work email</AlertTitle>
+        <AlertDescription>
+          We&apos;ll email your code to your work address — no sign-in needed.
+          One per email address.
         </AlertDescription>
       </Alert>
     );

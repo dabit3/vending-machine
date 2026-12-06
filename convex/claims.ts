@@ -28,9 +28,10 @@ import {
   formatClaimDate,
 } from "../lib/claim-cooldown";
 import {
-  formatAllowedDomains,
   hasAllowedDomains,
   matchesAllowedDomain,
+  publicAllowedDomains,
+  wrongDomainError,
 } from "../lib/allowed-domains";
 
 // Participant rows are keyed by the event's identity kind: a lowercased email
@@ -485,7 +486,7 @@ export const eligibility = query({
         eligible: false as const,
         reason: "wrong_domain" as const,
         identity: key,
-        allowedDomains: event.allowedDomains,
+        allowedDomains: publicAllowedDomains(event.allowedDomains),
       };
     }
     if (await isBlacklisted(ctx, key)) {
@@ -656,7 +657,7 @@ export const claim = mutation({
     const domainRestricted = hasAllowedDomains(event);
     const notEligibleError =
       domainRestricted && !matchesAllowedDomain(key, event.allowedDomains)
-        ? `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event. Sign in with your work email.`
+        ? wrongDomainError(key, event.allowedDomains, { signIn: true })
         : event.dynamic || domainRestricted
           ? `${key} is not eligible to claim a code for this event.`
           : viewer.kind === "x"
@@ -904,7 +905,7 @@ export const walkUpDispense = mutation({
       return {
         ok: false as const,
         reason: "wrong_domain" as const,
-        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+        error: wrongDomainError(key, event.allowedDomains),
       };
     }
 
@@ -1382,9 +1383,8 @@ export const getWalkUpToken = query({
         row.codeType !== undefined
           ? blockValue(event, row.codeType)
           : undefined,
-      allowedDomains: hasAllowedDomains(event)
-        ? event.allowedDomains
-        : undefined,
+      domainRestricted: hasAllowedDomains(event),
+      allowedDomains: publicAllowedDomains(event.allowedDomains),
       contactEmail: event.contactEmail,
       expiresAt: row.expiresAt,
     };
@@ -1463,7 +1463,7 @@ export const redeemWalkUpToken = mutation({
       return {
         ok: false as const,
         reason: "wrong_domain" as const,
-        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+        error: wrongDomainError(key, event.allowedDomains),
       };
     }
 
@@ -1686,7 +1686,7 @@ export const claimByDomainEmail = mutation({
     if (!matchesAllowedDomain(key, event.allowedDomains)) {
       return {
         ok: false as const,
-        error: `Only ${formatAllowedDomains(event.allowedDomains!)} email addresses can claim a code for this event.`,
+        error: wrongDomainError(key, event.allowedDomains),
       };
     }
 
