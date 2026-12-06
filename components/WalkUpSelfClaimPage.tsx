@@ -33,7 +33,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { formatAllowedDomains } from "@/lib/allowed-domains";
+import {
+  formatAllowedDomains,
+  shouldListAllowedDomains,
+} from "@/lib/allowed-domains";
 import { identityLabels, normalizeIdentityKey } from "@/lib/attendee-identity";
 import { formatBlockValue } from "@/lib/block-value";
 import { copyText } from "@/lib/clipboard";
@@ -322,11 +325,16 @@ export default function WalkUpSelfClaimPage({ token }: { token: string }) {
                 </div>
               ) : null}
 
-              {tokenInfo.allowedDomains &&
-              tokenInfo.allowedDomains.length > 0 ? (
+              {shouldListAllowedDomains(tokenInfo.allowedDomains) ? (
                 <p className="text-xs text-muted-foreground">
-                  Requires a {formatAllowedDomains(tokenInfo.allowedDomains)}{" "}
+                  Requires a {formatAllowedDomains(tokenInfo.allowedDomains!)}{" "}
                   email address.
+                </p>
+              ) : tokenInfo.domainRestricted ||
+                (tokenInfo.allowedDomains &&
+                  tokenInfo.allowedDomains.length > 0) ? (
+                <p className="text-xs text-muted-foreground">
+                  Requires your work email address.
                 </p>
               ) : null}
 

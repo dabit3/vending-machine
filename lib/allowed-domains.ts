@@ -1,7 +1,8 @@
 // Email domain matching and validation for company-domain claim links.
 // Domains are stored lowercased without a leading "@" (e.g. "acme.com").
 
-export const MAX_ALLOWED_DOMAINS = 20;
+export const MAX_ALLOWED_DOMAINS = 100;
+export const MAX_PUBLIC_ALLOWED_DOMAINS = 3;
 
 const DOMAIN_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 const DOMAIN_TLD = "(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})";
@@ -80,6 +81,24 @@ export function hasAllowedDomains(
   return Boolean(event?.allowedDomains && event.allowedDomains.length > 0);
 }
 
+// Show allowed domains on public claim pages only when there are at most 3;
+// larger lists crowd the page and disclose which companies were invited.
+export function shouldListAllowedDomains(
+  domains: readonly string[] | undefined,
+): boolean {
+  return Boolean(
+    domains &&
+      domains.length > 0 &&
+      domains.length <= MAX_PUBLIC_ALLOWED_DOMAINS,
+  );
+}
+
+export function publicAllowedDomains(
+  domains: readonly string[] | undefined,
+): string[] | undefined {
+  return shouldListAllowedDomains(domains) ? [...domains!] : undefined;
+}
+
 // Extracts the lowercased domain from an email address, or null for non-emails
 // (such as "@handle" X keys).
 export function emailDomain(email: string): string | null {
@@ -112,4 +131,20 @@ export function formatAllowedDomains(domains: readonly string[]): string {
   if (tagged.length === 1) return tagged[0];
   if (tagged.length === 2) return `${tagged[0]} or ${tagged[1]}`;
   return `${tagged.slice(0, -1).join(", ")}, or ${tagged[tagged.length - 1]}`;
+}
+
+export function wrongDomainError(
+  email: string,
+  allowedDomains: readonly string[] | undefined,
+  opts?: { signIn?: boolean },
+): string {
+  if (shouldListAllowedDomains(allowedDomains)) {
+    const base = `Only ${formatAllowedDomains(allowedDomains!)} email addresses can claim a code for this event.`;
+    return opts?.signIn ? `${base} Sign in with your work email.` : base;
+  }
+  const domain = emailDomain(email);
+  const subject = domain ? `@${domain}` : "This email domain";
+  return opts?.signIn
+    ? `${subject} isn't on the list for this event. Switch accounts and sign in with your work email.`
+    : `${subject} isn't on the list for this event. Use your work email instead.`;
 }

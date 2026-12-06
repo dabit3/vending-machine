@@ -155,6 +155,7 @@ import {
   hasAllowedDomains,
   MAX_ALLOWED_DOMAINS,
   parseAllowedDomains,
+  shouldListAllowedDomains,
 } from "@/lib/allowed-domains";
 
 export default function ManageEvent({ id }: { id: Id<"events"> }) {
@@ -1166,7 +1167,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
             </CardTitle>
             <CardDescription>
               {isDomainRestricted && event?.allowedDomains
-                ? `Anyone who signs in with a verified ${formatAllowedDomains(event.allowedDomains)} email can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
+                ? shouldListAllowedDomains(event.allowedDomains)
+                  ? `Anyone who signs in with a verified ${formatAllowedDomains(event.allowedDomains)} email can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
+                  : `Anyone with an email on one of the ${event.allowedDomains.length} allowed domains can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
                 : isDynamic
                   ? `This event is dynamic: anyone who signs in${byHandle ? " with X" : ""} can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
                   : `Only these ${labels.addressPlural} can claim a code.${byHandle ? " Attendees sign in with X." : ""}${emailSummary ? ` ${unclaimedEmailCount} yet to claim.` : ""}`}

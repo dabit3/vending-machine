@@ -589,3 +589,97 @@ test("signed-in attendee can collect remaining all-mode blocks after a partial d
     vi.useRealTimers();
   }
 });
+
+test("domain cap allows up to 100 domains and hides >3 domains from public claim pages and errors", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ id: "email_4" }), { status: 200 }))
+    );
+
+    const { t, admin } = await setupAdmin();
+    const hundredDomains = Array.from({ length: 100 }, (_, i) => `corp${i + 1}.com`);
+
+    // 101 domains are rejected; 100 domains succeed.
+    await expect(
+      admin.mutation(api.events.create, {
+        name: "Too Many Domains",
+        allowedDomains: [...hundredDomains, "corp101.com"],
+        codeBlocks: [{ codes: ["OVER-1"] }],
+      })
+    ).rejects.toThrow(/up to 100/);
+
+    const { slug } = await admin.mutation(api.events.create, {
+      name: "Partner Summit",
+      allowedDomains: hundredDomains,
+      codeBlocks: [{ codes: ["SUMMIT-1", "SUMMIT-2"] }],
+    });
+
+    // Public getBySlug marks domainRestricted=true but omits the domain list.
+    const pub = await t.query(api.events.getBySlug, { slug });
+    expect(pub?.domainRestricted).toBe(true);
+    expect(pub?.allowedDomains).toBeUndefined();
+
+    // Signed-in wrong-domain eligibility omits allowedDomains.
+    const wrongSignedIn = t.withIdentity({
+      subject: "gmail-user",
+      email: "alice@gmail.com",
+      emailVerified: true,
+    });
+    const elig = await wrongSignedIn.query(api.claims.eligibility, { slug });
+    expect(elig).toEqual({
+      eligible: false,
+      reason: "wrong_domain",
+      identity: "alice@gmail.com",
+      allowedDomains: undefined,
+    });
+
+    // Signed-in wrong-domain claim names the visitor's own domain without listing allowed domains.
+    const signedInClaim = await wrongSignedIn.mutation(api.claims.claim, {
+      slug,
+      name: "Alice",
+    });
+    expect(signedInClaim).toEqual({
+      ok: false,
+      error:
+        "@gmail.com isn't on the list for this event. Switch accounts and sign in with your work email.",
+    });
+
+    // Signed-out wrong-domain email claim names the visitor's own domain without listing allowed domains.
+    const unauthClaim = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "alice@gmail.com",
+    });
+    expect(unauthClaim).toEqual({
+      ok: false,
+      error:
+        "@gmail.com isn't on the list for this event. Use your work email instead.",
+    });
+
+    // Waitlist request also hides the >3 domain list.
+    const waitlistRes = await wrongSignedIn.mutation(api.waitlist.requestAccess, {
+      slug,
+    });
+    expect(waitlistRes).toEqual({
+      ok: false,
+      error:
+        "@gmail.com isn't on the list for this event. Switch accounts and sign in with your work email.",
+    });
+
+    // Matching one of the 100 domains still succeeds.
+    const okClaim = await t.mutation(api.claims.claimByDomainEmail, {
+      slug,
+      email: "bob@corp100.com",
+    });
+    expect(okClaim).toEqual({
+      ok: true,
+      email: "bob@corp100.com",
+      codeCount: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  } finally {
+    vi.useRealTimers();
+  }
+});

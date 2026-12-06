@@ -9,8 +9,10 @@ import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { normalizeEmail, normalizeXHandle } from "../lib/attendee-identity";
 import {
+  hasAllowedDomains,
   MAX_ALLOWED_DOMAINS,
   normalizeAllowedDomainsList,
+  publicAllowedDomains,
 } from "../lib/allowed-domains";
 import {
   MAX_ORGANIZERS_ON_CREATE,
@@ -239,7 +241,8 @@ export const getBySlug = query({
       codeTypeValues: event.codeTypeValues,
       codeTypeTerms,
       dynamic: event.dynamic ?? false,
-      allowedDomains: event.allowedDomains,
+      domainRestricted: hasAllowedDomains(event),
+      allowedDomains: publicAllowedDomains(event.allowedDomains),
       // "all": one claim dispenses a code from every block listed below.
       claimMode: event.claimMode === "all" ? ("all" as const) : ("one" as const),
       identity: eventIdentity(event),
