@@ -21,6 +21,8 @@ import {
   Check,
   Download,
   Eye,
+  EyeOff,
+  Globe,
   Hourglass,
   Inbox,
   Lock,
@@ -878,10 +880,16 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
             <EventTitle key={event._id} id={event._id} name={event.name} />
-            {event.archivedAt !== undefined ? (
-              <p className="mt-1">
-                <Badge variant="secondary">Archived</Badge>
-              </p>
+            {event.unpublishedAt !== undefined ||
+            event.archivedAt !== undefined ? (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {event.unpublishedAt !== undefined ? (
+                  <Badge variant="secondary">Unpublished</Badge>
+                ) : null}
+                {event.archivedAt !== undefined ? (
+                  <Badge variant="secondary">Archived</Badge>
+                ) : null}
+              </div>
             ) : null}
             {event.createdBy ? (
               <p className="mt-1 truncate text-xs text-muted-foreground">
@@ -890,6 +898,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
             ) : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <PublishToggleButton event={event} compact />
             <Button
               render={<Link href={`/wu/${event.slug}`} />}
               nativeButton={false}
@@ -3011,6 +3020,81 @@ export function PreviewClaimButton({
   );
 }
 
+function PublishToggleButton({
+  event,
+  compact = false,
+}: {
+  event: Pick<Doc<"events">, "_id" | "name" | "unpublishedAt">;
+  compact?: boolean;
+}) {
+  const setEventPublished = useMutation(api.events.setPublished);
+  const [busy, setBusy] = useState(false);
+  const isUnpublished = event.unpublishedAt !== undefined;
+
+  async function toggle(published: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await setEventPublished({ id: event._id, published });
+      toast.success(
+        published
+          ? `Event "${event.name}" published`
+          : `Event "${event.name}" unpublished`,
+      );
+    } catch (err) {
+      toast.error(
+        mutationError(
+          err,
+          `Failed to ${published ? "publish" : "unpublish"} event`,
+        ),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (isUnpublished) {
+    return (
+      <Button
+        type="button"
+        variant="brand"
+        disabled={busy}
+        onClick={() => void toggle(true)}
+      >
+        <Globe data-icon="inline-start" />
+        {compact ? "Publish" : "Publish event"}
+      </Button>
+    );
+  }
+
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger
+        render={<Button type="button" variant="outline" disabled={busy} />}
+      >
+        <EyeOff data-icon="inline-start" />
+        {compact ? "Unpublish" : "Unpublish event"}
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Unpublish “{event.name}”?</AlertDialogTitle>
+          <AlertDialogDescription>
+            The public claim page will be hidden and new claims will be paused.
+            Attendees, codes, and Stripe batches stay intact, and you can
+            publish it again anytime.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => void toggle(false)}>
+            Unpublish event
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function EventDetailsForm({
   event,
   canDelete,
@@ -3376,6 +3460,7 @@ function EventDetailsForm({
                 </span>
               ) : null}
             </div>
+            <PublishToggleButton event={event} />
             {canDelete ? (
               <AlertDialog>
                 <AlertDialogTrigger render={<Button variant="outline" />}>

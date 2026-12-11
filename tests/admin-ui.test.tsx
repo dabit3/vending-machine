@@ -302,6 +302,7 @@ test("the dashboard collapses events 14+ days old behind a view-more button", ()
     identity: "email" as const,
     favorite: false,
     archived: false,
+    unpublished: false,
     createdBy: undefined,
   });
   try {
@@ -344,6 +345,7 @@ test("the dashboard shows who created an event when it is known", () => {
     identity: "email" as const,
     favorite: false,
     archived: false,
+    unpublished: false,
     createdBy,
   });
   state.events = [event("tagged", "organizer@example.com")];
@@ -369,6 +371,7 @@ test("the dashboard shows an event's date only when it has one", () => {
     identity: "email" as const,
     favorite: false,
     archived: false,
+    unpublished: false,
     createdBy: undefined,
   });
   state.events = [event("undated")];
@@ -396,6 +399,7 @@ test("the dashboard renders a badge for company-domain events", () => {
       identity: "email" as const,
       favorite: false,
       archived: false,
+    unpublished: false,
       createdBy: undefined,
     },
   ];
@@ -419,6 +423,7 @@ test("the dashboard shows an event's admin note preview and NewEventForm include
       identity: "email" as const,
       favorite: false,
       archived: false,
+    unpublished: false,
       createdBy: undefined,
     },
   ];
@@ -449,6 +454,7 @@ test("the dashboard shows remaining codes, queues, low-stock alerts, and Stripe 
       identity: "email" as const,
       favorite: false,
       archived: false,
+    unpublished: false,
       createdBy: undefined,
     },
     {
@@ -465,6 +471,7 @@ test("the dashboard shows remaining codes, queues, low-stock alerts, and Stripe 
       identity: "email" as const,
       favorite: false,
       archived: false,
+    unpublished: false,
       createdBy: undefined,
     },
     {
@@ -481,6 +488,7 @@ test("the dashboard shows remaining codes, queues, low-stock alerts, and Stripe 
       identity: "email" as const,
       favorite: false,
       archived: false,
+    unpublished: false,
       createdBy: undefined,
     },
   ];

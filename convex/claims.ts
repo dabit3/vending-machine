@@ -448,6 +448,9 @@ export const eligibility = query({
     }
     const previewing =
       args.preview === true && (await isEventAdmin(ctx, event._id));
+    if (event.unpublishedAt !== undefined && !previewing) {
+      return { eligible: false as const, reason: "not_found" as const };
+    }
     const viewer = await resolveViewer(ctx, event);
     // Admins can preview an X event without an X account of their own.
     if (!viewer.ok && !previewing) {
@@ -638,6 +641,9 @@ export const claim = mutation({
       .unique();
     if (!event) {
       return { ok: false as const, error: "Event not found." };
+    }
+    if (event.unpublishedAt !== undefined) {
+      return { ok: false as const, error: "This event is currently unpublished." };
     }
 
     const viewer = await resolveViewer(ctx, event);
@@ -1341,7 +1347,7 @@ export const getWalkUpToken = query({
       return { status: "invalid" as const };
     }
     const identity = eventIdentity(event);
-    if (row.revokedAt !== undefined) {
+    if (row.revokedAt !== undefined || event.unpublishedAt !== undefined) {
       return {
         status: "revoked" as const,
         eventName: event.name,
@@ -1416,7 +1422,7 @@ export const redeemWalkUpToken = mutation({
       return { ok: false as const, reason: "invalid" as const };
     }
     const identity = eventIdentity(event);
-    if (row.revokedAt !== undefined) {
+    if (row.revokedAt !== undefined || event.unpublishedAt !== undefined) {
       return {
         ok: false as const,
         reason: "revoked" as const,
@@ -1673,6 +1679,9 @@ export const claimByDomainEmail = mutation({
       .unique();
     if (!event) {
       return { ok: false as const, error: "Event not found." };
+    }
+    if (event.unpublishedAt !== undefined) {
+      return { ok: false as const, error: "This event is currently unpublished." };
     }
     if (!hasAllowedDomains(event) || eventIdentity(event) !== "email") {
       return { ok: false as const, error: "Sign in to claim your code." };

@@ -174,6 +174,8 @@ export const getBySlug = query({
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
       .unique();
     if (!event) return null;
+    const viewerIsAdmin = await isEventAdmin(ctx, event._id);
+    if (event.unpublishedAt !== undefined && !viewerIsAdmin) return null;
     // A code counts as available for the viewer when it is unclaimed and
     // either unreserved or reserved for the viewer's identity, matching what
     // claims.claim would actually hand out. The event carries its (at most
@@ -192,7 +194,7 @@ export const getBySlug = query({
     const availableTypes = new Set<string>();
     // Terms of the code each block would dispense next, for the type picker.
     const codeTypeTerms: Record<string, CodeTerms> = {};
-    const [blockProbes, reserved, viewerIsAdmin] = await Promise.all([
+    const [blockProbes, reserved] = await Promise.all([
       Promise.all(
         candidateTypes.map(async (typeKey) => {
           const hit = await probeBlockCode(
@@ -214,7 +216,6 @@ export const getBySlug = query({
             .filter((q) => q.eq(q.field("claimedBy"), undefined))
             .first()
         : Promise.resolve(null),
-      isEventAdmin(ctx, event._id),
     ]);
     for (const { typeKey, hit, terms } of blockProbes) {
       if (hit) availableTypes.add(typeKey);
@@ -251,6 +252,7 @@ export const getBySlug = query({
       contactEmail: event.contactEmail,
       // Lets the claim page show a manage link to this event's admins.
       viewerIsAdmin,
+      unpublished: event.unpublishedAt !== undefined,
       soldOut: availableTypes.size === 0,
       // Preserve the event's stored (creation) order of code types.
       codeTypes: [
@@ -310,6 +312,7 @@ export const get = query({
       contactEmail: event.contactEmail,
       createdBy: event.createdBy,
       archivedAt: event.archivedAt,
+      unpublishedAt: event.unpublishedAt,
     };
   },
 });
@@ -397,6 +400,7 @@ export const listManaged = query({
       identity: eventIdentity(event),
       createdBy: event.createdBy,
       archived: event.archivedAt !== undefined,
+      unpublished: event.unpublishedAt !== undefined,
     }));
   },
 });
@@ -1136,6 +1140,32 @@ function resolveAllowedDomains(
   }
   return domains;
 }
+
+// Publishes or unpublishes an event without deleting it or touching Stripe
+// promotions. Event admins and system admins can toggle publish state.
+export const setPublished = mutation({
+  args: { id: v.id("events"), published: v.boolean() },
+  handler: async (ctx, args) => {
+    const { email: actorEmail } = await adminEmailStatus(ctx);
+    await requireEventAdmin(ctx, args.id);
+    const event = await ctx.db.get(args.id);
+    if (!event) throw new Error("Event not found");
+    const currentlyPublished = event.unpublishedAt === undefined;
+    if (currentlyPublished === args.published) {
+      return { published: args.published };
+    }
+    await ctx.db.patch(args.id, {
+      unpublishedAt: args.published ? undefined : Date.now(),
+    });
+    await logAudit(ctx, {
+      eventId: args.id,
+      action: args.published ? "event_published" : "event_unpublished",
+      actorEmail: actorEmail ?? undefined,
+      details: args.published ? "Published event" : "Unpublished event",
+    });
+    return { published: args.published };
+  },
+});
 
 // Archives or unarchives a whole event. Archiving also archives every code
 // block on it (recorded in eventArchivedCodeTypes so unarchiving restores

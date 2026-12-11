@@ -114,6 +114,10 @@ export default defineSchema({
     // Code blocks (by type key, "" = unnamed) that no longer dispense codes,
     // e.g. after the event ended. Their codes stay for records and receipts.
     archivedCodeTypes: v.optional(v.array(v.string())),
+    // When set, the event is unpublished: its public claim page is hidden from
+    // non-admins and new claims/waitlist requests are blocked, without deleting
+    // the event, attendees, codes, or Stripe promotions.
+    unpublishedAt: v.optional(v.number()),
     // When set, the event itself is archived: it leaves the admin dashboard's
     // active/past groups for the Archived section. Archiving an event
     // archives every code block on it.

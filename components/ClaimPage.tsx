@@ -447,15 +447,20 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
             <Alert className="mb-4">
               <Eye />
               <AlertTitle>
-                Admin preview: you&apos;re seeing this as an eligible
-                attendee. No code is dispensed.
+                {event?.unpublished
+                  ? "Admin preview (unpublished): only admins can view this page. No code is dispensed."
+                  : "Admin preview: you\u2019re seeing this as an eligible attendee. No code is dispensed."}
               </AlertTitle>
             </Alert>
           ) : event?.viewerIsAdmin ? (
             <Alert className="mb-4">
               <ShieldCheck />
               <AlertTitle className="flex items-center justify-between gap-3">
-                <span>You&apos;re an admin for this event</span>
+                <span>
+                  {event.unpublished
+                    ? "This event is unpublished — only admins can see this page"
+                    : "You\u2019re an admin for this event"}
+                </span>
                 <Link
                   href={`/admin/events/${event._id}`}
                   className="shrink-0 font-medium underline underline-offset-4 hover:text-foreground"
