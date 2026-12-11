@@ -28,6 +28,9 @@ export const requestAccess = mutation({
     if (!event) {
       return { ok: false as const, error: "Event not found." };
     }
+    if (event.unpublishedAt !== undefined) {
+      return { ok: false as const, error: "This event is currently unpublished." };
+    }
     const viewer = await resolveViewer(ctx, event);
     if (!viewer.ok) {
       return {

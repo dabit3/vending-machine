@@ -448,6 +448,9 @@ export const eligibility = query({
     }
     const previewing =
       args.preview === true && (await isEventAdmin(ctx, event._id));
+    if (event.unpublishedAt !== undefined && !previewing) {
+      return { eligible: false as const, reason: "not_found" as const };
+    }
     const viewer = await resolveViewer(ctx, event);
     // Admins can preview an X event without an X account of their own.
     if (!viewer.ok && !previewing) {
@@ -558,7 +561,7 @@ export const markInstructionsRead = mutation({
       .query("events")
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
       .unique();
-    if (!event) return;
+    if (!event || event.unpublishedAt !== undefined) return;
     const viewer = await resolveViewer(ctx, event);
     if (!viewer.ok) return;
     const claimedRows = await claimedHere(ctx, event, viewer.key);
@@ -638,6 +641,9 @@ export const claim = mutation({
       .unique();
     if (!event) {
       return { ok: false as const, error: "Event not found." };
+    }
+    if (event.unpublishedAt !== undefined) {
+      return { ok: false as const, error: "This event is currently unpublished." };
     }
 
     const viewer = await resolveViewer(ctx, event);
@@ -1208,6 +1214,14 @@ export const createWalkUpToken = mutation({
     const actorEmail = await requireEventAdmin(ctx, args.eventId);
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new Error("Event not found");
+    if (event.unpublishedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "unpublished" as const,
+        error:
+          "This event is currently unpublished. Publish it to issue walk-up QR codes.",
+      };
+    }
 
     const requestedType = dispensesAll(event)
       ? undefined
@@ -1302,8 +1316,9 @@ export const getWalkUpTokenStatus = query({
       .unique();
     if (!row) return null;
     await requireEventAdmin(ctx, row.eventId);
+    const event = await ctx.db.get(row.eventId);
     const status =
-      row.revokedAt !== undefined
+      row.revokedAt !== undefined || event?.unpublishedAt !== undefined
         ? ("revoked" as const)
         : row.consumedAt !== undefined
           ? ("used" as const)
@@ -1341,7 +1356,7 @@ export const getWalkUpToken = query({
       return { status: "invalid" as const };
     }
     const identity = eventIdentity(event);
-    if (row.revokedAt !== undefined) {
+    if (row.revokedAt !== undefined || event.unpublishedAt !== undefined) {
       return {
         status: "revoked" as const,
         eventName: event.name,
@@ -1416,7 +1431,7 @@ export const redeemWalkUpToken = mutation({
       return { ok: false as const, reason: "invalid" as const };
     }
     const identity = eventIdentity(event);
-    if (row.revokedAt !== undefined) {
+    if (row.revokedAt !== undefined || event.unpublishedAt !== undefined) {
       return {
         ok: false as const,
         reason: "revoked" as const,
@@ -1673,6 +1688,9 @@ export const claimByDomainEmail = mutation({
       .unique();
     if (!event) {
       return { ok: false as const, error: "Event not found." };
+    }
+    if (event.unpublishedAt !== undefined) {
+      return { ok: false as const, error: "This event is currently unpublished." };
     }
     if (!hasAllowedDomains(event) || eventIdentity(event) !== "email") {
       return { ok: false as const, error: "Sign in to claim your code." };

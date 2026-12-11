@@ -35,10 +35,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function EventPage({ params, searchParams }: Props) {
   const { slug } = await params;
-  const result = await lookupEventMeta(slug);
-  if (result.status === "not_found") {
-    notFound();
-  }
   const { preview } = await searchParams;
-  return <ClaimPage slug={slug} preview={preview !== undefined} />;
+  const isPreview = preview !== undefined;
+  if (!isPreview) {
+    const result = await lookupEventMeta(slug, true);
+    if (result.status === "not_found") {
+      notFound();
+    }
+  }
+  return <ClaimPage slug={slug} preview={isPreview} />;
 }

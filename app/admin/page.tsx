@@ -117,6 +117,7 @@ interface ManagedEventItem {
   createdBy?: string;
   favorite?: boolean;
   archived?: boolean;
+  unpublished?: boolean;
 }
 
 function AdminEventRow({
@@ -162,6 +163,9 @@ function AdminEventRow({
             {event.dynamic ? <Badge variant="outline">Dynamic</Badge> : null}
             {event.identity === "x" ? (
               <Badge variant="outline">X handles</Badge>
+            ) : null}
+            {event.unpublished ? (
+              <Badge variant="secondary">Unpublished</Badge>
             ) : null}
             {event.archived ? (
               <Badge variant="secondary">Archived</Badge>

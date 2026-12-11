@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function EventQrRoute({ params }: Props) {
   const { slug } = await params;
-  const result = await lookupEventMeta(slug);
+  const result = await lookupEventMeta(slug, true);
   if (result.status === "not_found") {
     notFound();
   }
