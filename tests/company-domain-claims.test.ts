@@ -134,13 +134,15 @@ test("company domain events allow matching work emails and reject other domains"
     await personal.mutation(api.claims.claim, { slug, name: "Alice" })
   ).toMatchObject({
     ok: false,
-    error: expect.stringContaining("@acme.com or @acme.io"),
+    error:
+      "@gmail.com isn't on the list for this event. Switch accounts and sign in with your work email.",
   });
   expect(
     await personal.mutation(api.waitlist.requestAccess, { slug })
   ).toMatchObject({
     ok: false,
-    error: expect.stringContaining("@acme.com or @acme.io"),
+    error:
+      "@gmail.com isn't on the list for this event. Switch accounts and sign in with your work email.",
   });
 
   // Name is required for self-enrolling company domain claims.
@@ -458,7 +460,8 @@ test("claimByDomainEmail enforces domain, event mode, blacklist, Resend config, 
       })
     ).toMatchObject({
       ok: false,
-      error: expect.stringContaining("@acme.com"),
+      error:
+        "@gmail.com isn't on the list for this event. Use your work email instead.",
     });
 
     // Blacklisted address rejected.

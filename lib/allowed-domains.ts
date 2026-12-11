@@ -135,13 +135,9 @@ export function formatAllowedDomains(domains: readonly string[]): string {
 
 export function wrongDomainError(
   email: string,
-  allowedDomains: readonly string[] | undefined,
+  _allowedDomains?: readonly string[],
   opts?: { signIn?: boolean },
 ): string {
-  if (shouldListAllowedDomains(allowedDomains)) {
-    const base = `Only ${formatAllowedDomains(allowedDomains!)} email addresses can claim a code for this event.`;
-    return opts?.signIn ? `${base} Sign in with your work email.` : base;
-  }
   const domain = emailDomain(email);
   const subject = domain ? `@${domain}` : "This email domain";
   return opts?.signIn

@@ -108,19 +108,23 @@ test("signed-out company domain hint tells employees to enter their work email w
   const html = renderToStaticMarkup(
     <SignInHint identity="email" allowedDomains={["acme.com"]} />
   );
-  expect(html).toContain("Enter your @acme.com work email");
+  expect(html).toContain("Enter your work email");
   expect(html).toContain("no sign-in needed");
+  expect(html).not.toContain("@acme.com");
 });
 
 test("signed-out company domain claim page shows email input form and optional sign-in link", () => {
   state.signedIn = false;
   state.eligibility = null;
   const html = renderToStaticMarkup(<ClaimPage slug="acme" />);
+  expect(html).toContain("Enter your work email");
   expect(html).toContain("Work email");
-  expect(html).toContain("you@acme.com");
+  expect(html).toContain("you@company.com");
   expect(html).toContain("Email my code");
   expect(html).toContain("Want to view your code right here?");
-  expect(html).toContain("Sign in with your @acme.com or @acme.io email");
+  expect(html).toContain("Sign in with your work email");
+  expect(html).not.toContain("@acme.com");
+  expect(html).not.toContain("@acme.io");
 });
 
 test("signed-out sold-out company domain claim page shows sold-out notice and sign-in button", () => {
@@ -166,9 +170,13 @@ test("DomainEmailSentCard shows inbox confirmation, sign-in CTA, and plural word
 
 test("wrong-domain signed-in user sees a clear domain mismatch message", () => {
   const html = renderToStaticMarkup(<ClaimPage slug="acme" />);
-  expect(html).toContain("Sign in with your @acme.com or @acme.io email");
-  expect(html).toContain("alice@gmail.com");
-  expect(html).toContain("allowed company domain");
+  expect(html).toContain("Use your work email");
+  expect(html).toContain("@gmail.com");
+  expect(html).toContain(
+    "isn&#x27;t on the list for this event. Switch accounts and sign in with your work email."
+  );
+  expect(html).not.toContain("@acme.com");
+  expect(html).not.toContain("@acme.io");
 });
 
 test("events with more than 3 allowed domains hide the domain list on claim pages", () => {
@@ -182,7 +190,7 @@ test("events with more than 3 allowed domains hide the domain list on claim page
   state.signedIn = false;
   state.eligibility = null;
   const signedOutHtml = renderToStaticMarkup(<ClaimPage slug="acme" />);
-  expect(signedOutHtml).toContain("Use your work email");
+  expect(signedOutHtml).toContain("Enter your work email");
   expect(signedOutHtml).toContain("you@company.com");
   expect(signedOutHtml).toContain("Sign in with your work email");
   expect(signedOutHtml).not.toContain("@acme.com");
@@ -211,7 +219,7 @@ test("events with more than 3 allowed domains hide the domain list on claim page
       allowedDomains={["a.com", "b.com", "c.com", "d.com"]}
     />
   );
-  expect(hintHtml).toContain("Use your work email");
+  expect(hintHtml).toContain("Enter your work email");
   expect(hintHtml).not.toContain("@a.com");
 });
 
