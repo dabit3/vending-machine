@@ -561,7 +561,7 @@ export const markInstructionsRead = mutation({
       .query("events")
       .withIndex("by_slug", (q) => q.eq("slug", args.slug))
       .unique();
-    if (!event) return;
+    if (!event || event.unpublishedAt !== undefined) return;
     const viewer = await resolveViewer(ctx, event);
     if (!viewer.ok) return;
     const claimedRows = await claimedHere(ctx, event, viewer.key);

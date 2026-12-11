@@ -133,6 +133,18 @@ test("unpublishing hides an event from public visitors and blocks new claims wit
     }),
   ).toMatchObject({ ok: false, reason: "revoked" });
 
+  // Non-admins cannot self-enroll via markInstructionsRead while unpublished.
+  await bob.mutation(api.claims.markInstructionsRead, { slug: event.slug });
+  const bobEmailRow = await t.run((ctx) =>
+    ctx.db
+      .query("emails")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", event.id).eq("email", "bob@acme.com"),
+      )
+      .unique(),
+  );
+  expect(bobEmailRow).toBeNull();
+
   // Previously claimed code stays intact in Alice's codes and in the event's pool.
   const myCodes = await alice.query(api.codes.mine, {});
   expect(myCodes).toHaveLength(1);
