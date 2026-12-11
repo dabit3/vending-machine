@@ -33,10 +33,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import {
-  formatAllowedDomains,
-  shouldListAllowedDomains,
-} from "@/lib/allowed-domains";
 import { identityLabels, normalizeIdentityKey } from "@/lib/attendee-identity";
 import { formatBlockValue } from "@/lib/block-value";
 import { copyText } from "@/lib/clipboard";
@@ -306,7 +302,11 @@ export default function WalkUpSelfClaimPage({ token }: { token: string }) {
               <CardDescription className="text-sm leading-relaxed sm:text-base">
                 {tokenInfo.identity === "x"
                   ? "Enter your X handle to claim your credit code."
-                  : "Enter your email address to claim your credit code. We'll also email you a copy."}
+                  : tokenInfo.domainRestricted ||
+                      (tokenInfo.allowedDomains &&
+                        tokenInfo.allowedDomains.length > 0)
+                    ? "Enter your work email to claim your credit code. We'll also email you a copy."
+                    : "Enter your email address to claim your credit code. We'll also email you a copy."}
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-5 py-(--card-spacing)">
@@ -325,14 +325,9 @@ export default function WalkUpSelfClaimPage({ token }: { token: string }) {
                 </div>
               ) : null}
 
-              {shouldListAllowedDomains(tokenInfo.allowedDomains) ? (
-                <p className="text-xs text-muted-foreground">
-                  Requires a {formatAllowedDomains(tokenInfo.allowedDomains!)}{" "}
-                  email address.
-                </p>
-              ) : tokenInfo.domainRestricted ||
-                (tokenInfo.allowedDomains &&
-                  tokenInfo.allowedDomains.length > 0) ? (
+              {tokenInfo.domainRestricted ||
+              (tokenInfo.allowedDomains &&
+                tokenInfo.allowedDomains.length > 0) ? (
                 <p className="text-xs text-muted-foreground">
                   Requires your work email address.
                 </p>

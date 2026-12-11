@@ -89,10 +89,8 @@ import { stillHeld } from "@/lib/receipt";
 import { useViewerAuth } from "@/lib/use-viewer-auth";
 import {
   emailDomain,
-  formatAllowedDomains,
   hasAllowedDomains,
   matchesAllowedDomain,
-  shouldListAllowedDomains,
   wrongDomainError,
 } from "@/lib/allowed-domains";
 import {
@@ -293,9 +291,10 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
   const isDomainRestricted = Boolean(
     event?.domainRestricted || hasAllowedDomains(event),
   );
-  const visibleDomains = shouldListAllowedDomains(event?.allowedDomains)
-    ? event!.allowedDomains!
-    : undefined;
+  const allowedDomains =
+    event?.allowedDomains && event.allowedDomains.length > 0
+      ? event.allowedDomains
+      : undefined;
   const selfEnrolling = event?.dynamic === true || isDomainRestricted;
   const isDomainEmailEvent = Boolean(event && !byHandle && isDomainRestricted);
   const nameValue = flattenClaimantName(
@@ -366,8 +365,8 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
       setDomainError("Enter a valid email address.");
       return;
     }
-    if (visibleDomains && !matchesAllowedDomain(normalized, visibleDomains)) {
-      setDomainError(wrongDomainError(normalized, visibleDomains));
+    if (allowedDomains && !matchesAllowedDomain(normalized, allowedDomains)) {
+      setDomainError(wrongDomainError(normalized, allowedDomains));
       return;
     }
     setDomainError(null);
@@ -603,7 +602,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                       <SignInHint
                         identity="email"
                         domainRestricted={isDomainRestricted}
-                        allowedDomains={visibleDomains}
+                        allowedDomains={allowedDomains}
                         message={event.signInMessage}
                       />
                       {singleValue ? <CodeValue summary={singleValue} /> : null}
@@ -677,11 +676,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                               setDomainEmail(e.target.value);
                               if (domainError) setDomainError(null);
                             }}
-                            placeholder={
-                              visibleDomains
-                                ? `you@${visibleDomains[0]}`
-                                : "you@company.com"
-                            }
+                            placeholder="you@company.com"
                           />
                         </div>
                         <Button
@@ -727,9 +722,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                               type="button"
                               className="font-medium text-foreground underline-offset-4 hover:underline"
                             >
-                              {visibleDomains
-                                ? `Sign in with your ${formatAllowedDomains(visibleDomains)} email`
-                                : "Sign in with your work email"}
+                              Sign in with your work email
                             </button>
                           </SignInButton>
                         </p>
@@ -758,7 +751,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                           identity={byHandle ? "x" : "email"}
                           dynamic={event.dynamic}
                           domainRestricted={isDomainRestricted}
-                          allowedDomains={visibleDomains}
+                          allowedDomains={allowedDomains}
                           message={event.signInMessage}
                         />
                       ) : null}
@@ -820,9 +813,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                               ? "No X account on your sign-in"
                               : "Couldn't check your X account"
                             : eligibility.reason === "wrong_domain"
-                              ? visibleDomains
-                                ? `Sign in with your ${formatAllowedDomains(visibleDomains)} email`
-                                : "Use your work email"
+                              ? "Use your work email"
                               : selfEnrolling
                                 ? "You can't claim a code for this event"
                                 : "You're not on the list for this event"}
@@ -837,33 +828,21 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                               ? "X sign-in isn't set up for this site yet. Ask your organizer."
                               : "Something went wrong looking up your X handle. Reload to try again."
                         ) : eligibility.reason === "wrong_domain" ? (
-                          visibleDomains ? (
-                            <>
-                              <span className="font-medium text-foreground">
-                                {eligibility.identity ?? `This ${identityNoun}`}
-                              </span>{" "}
-                              isn&apos;t from an allowed company domain. Switch
-                              accounts and sign in with a verified{" "}
-                              {formatAllowedDomains(visibleDomains)} email
-                              address.
-                            </>
-                          ) : (
-                            <>
-                              <span className="font-medium text-foreground">
-                                {(() => {
-                                  const d = eligibility.identity
-                                    ? emailDomain(eligibility.identity)
-                                    : null;
-                                  return d
-                                    ? `@${d}`
-                                    : (eligibility.identity ??
-                                      "This email domain");
-                                })()}
-                              </span>{" "}
-                              isn&apos;t on the list for this event. Switch
-                              accounts and sign in with your work email.
-                            </>
-                          )
+                          <>
+                            <span className="font-medium text-foreground">
+                              {(() => {
+                                const d = eligibility.identity
+                                  ? emailDomain(eligibility.identity)
+                                  : null;
+                                return d
+                                  ? `@${d}`
+                                  : (eligibility.identity ??
+                                    "This email domain");
+                              })()}
+                            </span>{" "}
+                            isn&apos;t on the list for this event. Switch
+                            accounts and sign in with your work email.
+                          </>
                         ) : selfEnrolling ? (
                           <>
                             <span className="font-medium text-foreground">

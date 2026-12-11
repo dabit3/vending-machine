@@ -1,8 +1,4 @@
 import { AtSign, Mail } from "lucide-react";
-import {
-  formatAllowedDomains,
-  shouldListAllowedDomains,
-} from "@/lib/allowed-domains";
 import type { AttendeeIdentity } from "@/lib/attendee-identity";
 import { MarkdownText } from "@/components/MarkdownText";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,26 +31,13 @@ export function SignInHint({
       </Alert>
     );
   }
-  if (shouldListAllowedDomains(allowedDomains)) {
-    const domainsLabel = formatAllowedDomains(allowedDomains!);
-    return (
-      <Alert className={hintSpacing}>
-        <Mail />
-        <AlertTitle>Enter your {domainsLabel} work email</AlertTitle>
-        <AlertDescription>
-          We&apos;ll email your code to any {domainsLabel} address — no sign-in
-          needed. One per email address.
-        </AlertDescription>
-      </Alert>
-    );
-  }
   if (domainRestricted || (allowedDomains && allowedDomains.length > 0)) {
     return (
       <Alert className={hintSpacing}>
         <Mail />
-        <AlertTitle>Use your work email</AlertTitle>
+        <AlertTitle>Enter your work email</AlertTitle>
         <AlertDescription>
-          We&apos;ll email your code to your work address — no sign-in needed.
+          We&apos;ll email your code to your work email — no sign-in needed.
           One per email address.
         </AlertDescription>
       </Alert>
