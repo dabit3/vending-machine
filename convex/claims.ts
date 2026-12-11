@@ -1214,6 +1214,14 @@ export const createWalkUpToken = mutation({
     const actorEmail = await requireEventAdmin(ctx, args.eventId);
     const event = await ctx.db.get(args.eventId);
     if (!event) throw new Error("Event not found");
+    if (event.unpublishedAt !== undefined) {
+      return {
+        ok: false as const,
+        reason: "unpublished" as const,
+        error:
+          "This event is currently unpublished. Publish it to issue walk-up QR codes.",
+      };
+    }
 
     const requestedType = dispensesAll(event)
       ? undefined
@@ -1308,8 +1316,9 @@ export const getWalkUpTokenStatus = query({
       .unique();
     if (!row) return null;
     await requireEventAdmin(ctx, row.eventId);
+    const event = await ctx.db.get(row.eventId);
     const status =
-      row.revokedAt !== undefined
+      row.revokedAt !== undefined || event?.unpublishedAt !== undefined
         ? ("revoked" as const)
         : row.consumedAt !== undefined
           ? ("used" as const)

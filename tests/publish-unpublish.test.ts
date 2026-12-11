@@ -127,6 +127,12 @@ test("unpublishing hides an event from public visitors and blocks new claims wit
     await t.query(api.claims.getWalkUpToken, { token: walkUp.token }),
   ).toMatchObject({ status: "revoked" });
   expect(
+    await admin.query(api.claims.getWalkUpTokenStatus, { token: walkUp.token }),
+  ).toMatchObject({ status: "revoked" });
+  expect(
+    await admin.mutation(api.claims.createWalkUpToken, { eventId: event.id }),
+  ).toMatchObject({ ok: false, reason: "unpublished" });
+  expect(
     await t.mutation(api.claims.redeemWalkUpToken, {
       token: walkUp.token,
       email: "bob@acme.com",
