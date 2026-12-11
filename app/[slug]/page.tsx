@@ -38,7 +38,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const { preview } = await searchParams;
   const isPreview = preview !== undefined;
   if (!isPreview) {
-    const result = await lookupEventMeta(slug);
+    const result = await lookupEventMeta(slug, true);
     if (result.status === "not_found") {
       notFound();
     }

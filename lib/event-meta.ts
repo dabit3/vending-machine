@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { cache } from "react";
+import { auth } from "@clerk/nextjs/server";
 import { fetchQuery } from "convex/nextjs";
 import { api } from "@/convex/_generated/api";
 import { getAppName } from "@/lib/app-name";
@@ -19,17 +20,31 @@ export type EventMetaLookup =
   | { status: "not_found" }
   | { status: "error" };
 
+async function getConvexAuthToken(): Promise<string | null> {
+  try {
+    const { getToken } = await auth();
+    return (await getToken({ template: "convex" })) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // Request-scoped lookup so generateMetadata and the route component share one
 // Convex query. Distinguishes a confirmed missing slug ("not_found", which
 // triggers HTTP 404) from a missing deployment URL or transient network error
-// ("error", which falls back to client-side rendering).
+// ("error", which falls back to client-side rendering). Pass
+// `authenticated = true` on page routes so event admins can still open
+// unpublished event and QR links without hitting 404.
 export const lookupEventMeta = cache(
-  async (slug: string): Promise<EventMetaLookup> => {
+  async (slug: string, authenticated = false): Promise<EventMetaLookup> => {
     if (!isValidEventSlug(slug)) {
       return { status: "not_found" };
     }
     try {
-      const event = await fetchQuery(api.events.getBySlug, { slug });
+      const token = authenticated ? await getConvexAuthToken() : null;
+      const event = token
+        ? await fetchQuery(api.events.getBySlug, { slug }, { token })
+        : await fetchQuery(api.events.getBySlug, { slug });
       if (!event) return { status: "not_found" };
       const plain = event.description
         ? markdownToPlainText(event.description).replace(/\s+/g, " ").trim()

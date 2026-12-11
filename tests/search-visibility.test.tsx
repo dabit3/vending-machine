@@ -5,6 +5,7 @@ import { isValidEventSlug } from "../lib/slug";
 
 const mocks = vi.hoisted(() => ({
   fetchQuery: vi.fn(),
+  getToken: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NEXT_NOT_FOUND");
   }),
@@ -12,6 +13,10 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("convex/nextjs", () => ({
   fetchQuery: mocks.fetchQuery,
+}));
+
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ getToken: mocks.getToken }),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -46,6 +51,8 @@ vi.mock("../components/HeaderBar", () => ({
 
 beforeEach(() => {
   mocks.fetchQuery.mockReset();
+  mocks.getToken.mockReset();
+  mocks.getToken.mockResolvedValue(null);
   mocks.notFound.mockClear();
 });
 
@@ -173,6 +180,32 @@ test("event QR page sets noindex metadata and calls notFound for unknown slugs",
     EventQrRoute({ params: Promise.resolve({ slug: "unknown-slug" }) }),
   ).rejects.toThrow("NEXT_NOT_FOUND");
   expect(mocks.notFound).toHaveBeenCalledTimes(1);
+});
+
+test("event and QR routes forward the viewer's Convex token so admins can open unpublished links", async () => {
+  const { default: EventPage } = await import("../app/[slug]/page");
+  const { default: EventQrRoute } = await import("../app/[slug]/qr/page");
+
+  mocks.getToken.mockResolvedValue("admin-jwt");
+  mocks.fetchQuery.mockResolvedValue({ name: "Draft Event" });
+
+  const claimEl = await EventPage({
+    params: Promise.resolve({ slug: "draft-event" }),
+    searchParams: Promise.resolve({}),
+  });
+  expect(claimEl).toBeTruthy();
+
+  const qrEl = await EventQrRoute({
+    params: Promise.resolve({ slug: "draft-event" }),
+  });
+  expect(qrEl).toBeTruthy();
+
+  expect(mocks.notFound).not.toHaveBeenCalled();
+  expect(mocks.fetchQuery).toHaveBeenCalledWith(
+    expect.anything(),
+    { slug: "draft-event" },
+    { token: "admin-jwt" },
+  );
 });
 
 test("event opengraph image returns 404 for unknown slugs and serves legacy and stale-version URLs", async () => {
