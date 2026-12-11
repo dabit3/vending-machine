@@ -47,6 +47,7 @@ async function viewerRole(
       .unique();
     if (organizer) return "manage";
   }
+  if (event.unpublishedAt !== undefined) return null;
   for (const key of await viewerIdentityKeys(ctx)) {
     if (await isBlacklisted(ctx, key)) continue;
     const member = await ctx.db

@@ -71,6 +71,16 @@ test("unpublishing hides an event from public visitors and blocks new claims wit
   expect(walkUp.ok).toBe(true);
   if (!walkUp.ok) throw new Error("expected token");
 
+  // Alice and the organizer star the event while published.
+  await alice.mutation(api.favorites.set, {
+    eventId: event.id,
+    favorite: true,
+  });
+  await eventAdmin.mutation(api.favorites.set, {
+    eventId: event.id,
+    favorite: true,
+  });
+
   // Event admin unpublishes the event.
   expect(
     await eventAdmin.mutation(api.events.setPublished, {
@@ -151,10 +161,17 @@ test("unpublishing hides an event from public visitors and blocks new claims wit
   );
   expect(bobEmailRow).toBeNull();
 
-  // Previously claimed code stays intact in Alice's codes and in the event's pool.
+  // Previously claimed code stays intact in Alice's codes, while the
+  // unpublished event is hidden from attendee "Your events" and "Starred"
+  // lists (managers still keep their starred admin link).
   const myCodes = await alice.query(api.codes.mine, {});
   expect(myCodes).toHaveLength(1);
   expect(myCodes?.[0]?.code).toBe(aliceCode);
+  expect(await alice.query(api.events.mine, {})).toEqual([]);
+  expect(await alice.query(api.favorites.mine, {})).toEqual([]);
+  expect(await eventAdmin.query(api.favorites.mine, {})).toMatchObject([
+    { _id: event.id, manages: true },
+  ]);
 
   // Re-publishing restores public access, claiming, and walk-up tokens.
   expect(
@@ -163,6 +180,13 @@ test("unpublishing hides an event from public visitors and blocks new claims wit
       published: true,
     }),
   ).toEqual({ published: true });
+
+  expect(await alice.query(api.events.mine, {})).toMatchObject([
+    { _id: event.id },
+  ]);
+  expect(await alice.query(api.favorites.mine, {})).toMatchObject([
+    { _id: event.id, manages: false },
+  ]);
 
   const republished = await t.query(api.events.getBySlug, { slug: event.slug });
   expect(republished).toMatchObject({ slug: event.slug, unpublished: false });

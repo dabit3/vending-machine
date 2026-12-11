@@ -145,7 +145,10 @@ export const mine = query({
     const events = await Promise.all(eventIds.map((id) => ctx.db.get(id)));
     const starred = await favoriteEventIds(ctx);
     return events
-      .filter((event) => event !== null)
+      .filter(
+        (event): event is Doc<"events"> =>
+          event !== null && event.unpublishedAt === undefined
+      )
       .map((event) => ({
         _id: event._id,
         _creationTime: event._creationTime,
