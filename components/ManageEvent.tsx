@@ -3615,13 +3615,26 @@ function CooldownSectionInner({
   pluralLabel: string;
   onSetWaived: (args: { id: Id<"emails">; waived: boolean }) => Promise<unknown>;
 }) {
+  const waivedCooldowns = useQuery(api.emails.listWaivedCooldowns, { eventId });
   const cooldowns = usePaginatedQuery(
     api.emails.listCooldowns,
     { eventId },
     { initialNumItems: COOLDOWN_PAGE_SIZE }
   );
 
-  if (cooldowns.results.length === 0 && cooldowns.status !== "CanLoadMore") {
+  const seen = new Set<Id<"emails">>();
+  const entries = [
+    ...(waivedCooldowns?.entries ?? []),
+    ...cooldowns.results,
+  ].filter((row) => {
+    if (seen.has(row.id)) return false;
+    seen.add(row.id);
+    return true;
+  });
+  const hasMore =
+    cooldowns.status === "CanLoadMore" || waivedCooldowns?.hasMore === true;
+
+  if (entries.length === 0 && !hasMore) {
     return null;
   }
 
@@ -3634,8 +3647,8 @@ function CooldownSectionInner({
         <Hourglass className="size-4 text-amber-500" aria-hidden />
         Waiting to claim again
         <Badge variant="secondary">
-          {cooldowns.results.length}
-          {cooldowns.status === "CanLoadMore" ? "+" : ""}
+          {entries.length}
+          {hasMore ? "+" : ""}
         </Badge>
       </p>
       <p className="text-xs text-muted-dim">
@@ -3645,7 +3658,7 @@ function CooldownSectionInner({
         or you undo it.
       </p>
       <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
-        {cooldowns.results.map((c) => (
+        {entries.map((c) => (
           <li
             key={c.email}
             className="flex items-center justify-between gap-3 rounded-md bg-background px-3 py-2"

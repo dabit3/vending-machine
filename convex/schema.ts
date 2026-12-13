@@ -204,6 +204,7 @@ export default defineSchema({
     .index("by_event", ["eventId"])
     .index("by_event_email", ["eventId", "email"])
     .index("by_event_canonicalEmail", ["eventId", "canonicalEmail"])
+    .index("by_event_cooldownWaivedAt", ["eventId", "cooldownWaivedAt"])
     .index("by_email", ["email"])
     .index("by_canonicalEmail", ["canonicalEmail"]),
 

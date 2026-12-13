@@ -8,6 +8,7 @@ import { isBlacklisted } from "./blacklist";
 import { logAudit } from "./auditLog";
 import { eventIdentity, resolveViewer } from "./identity";
 import { nextAvailable } from "./claims";
+import { claimHistory } from "./claimCooldown";
 import { canonicalIdentityKey, isXHandleKey } from "../lib/attendee-identity";
 import {
   hasAllowedDomains,
@@ -250,6 +251,9 @@ export const approve = mutation({
       );
     }
 
+    const history = priorClaim ? null : await claimHistory(ctx, request.email);
+    const waiveCooldown = history !== null && history.eligibleAt !== undefined;
+    const now = Date.now();
     const whitelisted = await ctx.db
       .query("emails")
       .withIndex("by_event_email", (q) =>
@@ -261,6 +265,17 @@ export const approve = mutation({
         eventId: request.eventId,
         email: request.email,
         canonicalEmail: canonicalIdentityKey(request.email),
+        ...(waiveCooldown
+          ? {
+              cooldownWaivedAt: now,
+              cooldownWaivedBy: adminEmail ?? undefined,
+            }
+          : {}),
+      });
+    } else if (waiveCooldown && whitelisted.cooldownWaivedAt === undefined) {
+      await ctx.db.patch(whitelisted._id, {
+        cooldownWaivedAt: now,
+        cooldownWaivedBy: adminEmail ?? undefined,
       });
     }
     // Approving an access request resolves any pending duplicate-review flag
@@ -309,11 +324,13 @@ export const approve = mutation({
       action: "request_approved",
       actorEmail: adminEmail ?? undefined,
       subjectEmail: request.email,
-      details: reservedCode
-        ? "Whitelisted and reserved a code"
-        : priorClaim
-          ? "Whitelisted, already claimed a code"
-          : "Whitelisted, no unreserved codes left to reserve",
+      details: `${
+        reservedCode
+          ? "Whitelisted and reserved a code"
+          : priorClaim
+            ? "Whitelisted, already claimed a code"
+            : "Whitelisted, no unreserved codes left to reserve"
+      }${waiveCooldown ? "; waived 60-day claim limit" : ""}`,
     });
 
     // Requests keyed by X handle have no address to notify; the attendee sees

@@ -395,6 +395,54 @@ export const listCooldowns = query({
   },
 });
 export const COOLDOWN_PAGE_SIZE = 25;
+export const WAIVED_COOLDOWN_LIMIT = 100;
+
+// Unclaimed participants whose 60-day limit has been waived for this event,
+// read directly via the cooldownWaivedAt index so organizers always see people
+// they approved (via Flagged for review, waitlist, or Allow claim) without
+// paging through the full participant list.
+export const listWaivedCooldowns = query({
+  args: { eventId: v.id("events") },
+  handler: async (ctx, args) => {
+    await requireEventAdmin(ctx, args.eventId);
+    const rows = await ctx.db
+      .query("emails")
+      .withIndex("by_event_cooldownWaivedAt", (q) =>
+        q.eq("eventId", args.eventId).gt("cooldownWaivedAt", 0)
+      )
+      .order("desc")
+      .take(WAIVED_COOLDOWN_LIMIT + 1);
+    const hasMore = rows.length > WAIVED_COOLDOWN_LIMIT;
+    const blacklistSet = await blacklistedKeySet(ctx);
+    const results = await Promise.all(
+      rows.slice(0, WAIVED_COOLDOWN_LIMIT).map(async (row) => {
+        if (row.blockedAt !== undefined) return null;
+        if (isInBlacklistSet(blacklistSet, row.email)) return null;
+        const history = await claimHistoryUnlessClaimedInEvent(
+          ctx,
+          args.eventId,
+          row.email
+        );
+        if (!history) return null;
+        return {
+          id: row._id,
+          email: row.email,
+          recent: history.recent,
+          eligibleAt: history.eligibleAt,
+          waived: true,
+        };
+      })
+    );
+    const entries: {
+      id: Id<"emails">;
+      email: string;
+      recent: number;
+      eligibleAt?: number;
+      waived: boolean;
+    }[] = results.filter((entry) => entry !== null);
+    return { entries, hasMore };
+  },
+});
 
 // Lets a listed attendee claim from this event despite the cross-event
 // limit of 2 codes every 60 days. Scoped to this event's participant row,
@@ -523,6 +571,9 @@ export const approveFlagged = mutation({
     if (await isBlacklisted(ctx, flagged.email)) {
       throw new Error(`${flagged.email} is blacklisted and cannot be added`);
     }
+    const history = await claimHistory(ctx, flagged.email);
+    const waiveCooldown = history.eligibleAt !== undefined;
+    const now = Date.now();
     const existing = await ctx.db
       .query("emails")
       .withIndex("by_event_email", (q) =>
@@ -534,6 +585,17 @@ export const approveFlagged = mutation({
         eventId: flagged.eventId,
         email: flagged.email,
         canonicalEmail: canonicalIdentityKey(flagged.email),
+        ...(waiveCooldown
+          ? {
+              cooldownWaivedAt: now,
+              cooldownWaivedBy: actorEmail ?? undefined,
+            }
+          : {}),
+      });
+    } else if (waiveCooldown && existing.cooldownWaivedAt === undefined) {
+      await ctx.db.patch(existing._id, {
+        cooldownWaivedAt: now,
+        cooldownWaivedBy: actorEmail ?? undefined,
       });
     }
     await ctx.db.delete(args.id);
@@ -542,7 +604,7 @@ export const approveFlagged = mutation({
       action: "flagged_email_approved",
       actorEmail: actorEmail ?? undefined,
       subjectEmail: flagged.email,
-      details: `Duplicate across ${flagged.matchedEventIds.length} other event(s)`,
+      details: `Duplicate across ${flagged.matchedEventIds.length} other event(s)${waiveCooldown ? "; waived 60-day claim limit" : ""}`,
     });
     return true;
   },

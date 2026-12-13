@@ -403,3 +403,107 @@ test("listCooldowns filters blacklisted aliases (including legacy rows) and alre
     { email: "waiting@example.com", recent: 2, waived: false },
   ]);
 });
+
+test("approving a flagged repeat claimer waives cooldown and surfaces them in listWaivedCooldowns past page 1", async () => {
+  const { t, admin, user } = await setup();
+  await user.mutation(api.claims.claim, { slug: "a" });
+  await user.mutation(api.claims.claim, { slug: "b" });
+
+  // A second attendee who appeared in event A's list but never claimed.
+  const neverClaimedEmail = "never@example.com";
+  await t.run(async (ctx) => {
+    const evA = await ctx.db
+      .query("events")
+      .withIndex("by_slug", (q) => q.eq("slug", "a"))
+      .unique();
+    await ctx.db.insert("emails", { eventId: evA!._id, email: neverClaimedEmail });
+  });
+
+  const evD = await admin.mutation(api.events.create, { name: "D", slug: "d" });
+  await admin.mutation(api.codes.add, { eventId: evD.id, codes: ["d1", "d2"] });
+
+  // Fill more than COOLDOWN_PAGE_SIZE first-time participants before approving
+  // flagged rows so newly approved rows land past page 1 of listCooldowns.
+  const firstTimers = Array.from(
+    { length: COOLDOWN_PAGE_SIZE + 5 },
+    (_, i) => `fresh${i}@example.com`
+  );
+  await admin.mutation(api.emails.add, {
+    eventId: evD.id,
+    emails: [...firstTimers, attendeeKey, neverClaimedEmail],
+  });
+
+  const flagged = await admin.query(api.emails.listFlagged, { eventId: evD.id });
+  expect(flagged.entries.map((f) => f.email).sort()).toEqual(
+    [attendeeKey, neverClaimedEmail].sort()
+  );
+
+  // Approve both flagged entries (same mutation used by Approve and Approve all).
+  for (const entry of flagged.entries) {
+    expect(await admin.mutation(api.emails.approveFlagged, { id: entry._id })).toBe(true);
+  }
+
+  // First page of listCooldowns only scans the first 25 fresh rows, but
+  // listWaivedCooldowns immediately surfaces the approved repeat claimer —
+  // and does NOT include the never-claimed attendee.
+  const firstPage = await admin.query(api.emails.listCooldowns, {
+    eventId: evD.id,
+    paginationOpts: { numItems: 500, cursor: null },
+  });
+  expect(firstPage.page).toEqual([]);
+  const waived = await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id });
+  expect(waived.hasMore).toBe(false);
+  expect(waived.entries).toMatchObject([
+    { email: attendeeKey, recent: 2, waived: true },
+  ]);
+
+  // The approved repeat claimer can immediately see eligibility and claim a code.
+  expect(await user.query(api.claims.eligibility, { slug: "d" })).toMatchObject({
+    eligible: true,
+    identity: attendeeKey,
+  });
+  expect(await user.query(api.claims.eligibility, { slug: "d" })).not.toHaveProperty("cooldown");
+  const claimed = await user.mutation(api.claims.claim, { slug: "d" });
+  expect(claimed).toMatchObject({ ok: true });
+
+  // Once claimed, they leave listWaivedCooldowns.
+  expect(
+    (await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id })).entries
+  ).toEqual([]);
+});
+
+test("approving a waitlist request for a repeat claimer waives cooldown so they can claim their reserved code", async () => {
+  const { t, admin, user } = await setup();
+  await user.mutation(api.claims.claim, { slug: "a" });
+  await user.mutation(api.claims.claim, { slug: "b" });
+
+  const evD = await admin.mutation(api.events.create, { name: "D", slug: "d" });
+  await admin.mutation(api.codes.add, { eventId: evD.id, codes: ["d1"] });
+
+  const req = await user.mutation(api.waitlist.requestAccess, { slug: "d" });
+  expect(req).toMatchObject({ ok: true, status: "pending" });
+  const requestId = await t.run(async (ctx) => {
+    const row = await ctx.db
+      .query("accessRequests")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", evD.id).eq("email", attendeeKey)
+      )
+      .unique();
+    return row!._id;
+  });
+
+  const approved = await admin.mutation(api.waitlist.approve, { requestId });
+  expect(approved).toEqual({ reserved: true, alreadyClaimed: false });
+
+  // Visible immediately in listWaivedCooldowns.
+  expect(
+    (await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id })).entries
+  ).toMatchObject([{ email: attendeeKey, recent: 2, waived: true }]);
+
+  // Eligible without cooldown and receives the reserved code.
+  expect(await user.query(api.claims.eligibility, { slug: "d" })).not.toHaveProperty("cooldown");
+  expect(await user.mutation(api.claims.claim, { slug: "d" })).toMatchObject({
+    ok: true,
+    code: "d1",
+  });
+});
