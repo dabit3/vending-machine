@@ -69,10 +69,11 @@ const legacyNote = "If you had a previous Windsurf account and your code does no
 
 test.each(["pro", "max"] as const)("renders the updated %s preset with a checkout link and the three-option subscription note", (plan) => {
   const preset = CLAIM_INSTRUCTION_PRESETS[plan];
-  expect(preset.text).toBe(`Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${subscriptionNote}\n\n${note}`);
+  expect(preset.text).toBe(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at https://app.devin.ai/.\n\n${subscriptionNote}\n\n${note}`);
   expect(preset.text).not.toContain("cancel your subscription");
   expect(claimInstructionsMode(preset.text)).toBe(plan);
   const html = renderToStaticMarkup(<ClaimInstructions value={preset.text} />);
+  expect(html).toContain(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at `);
   expect(html).toContain('href="https://app.devin.ai/"');
   expect(html).toContain('target="_blank"');
   expect(html).toContain('rel="noopener noreferrer"');
@@ -92,9 +93,11 @@ test.each(["pro", "max"] as const)("recognizes and displays legacy %s presets wi
   const cancelAccount = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${cancelAccountSubscriptionNote}\n\n${legacyNote}`;
   const withoutExafunction = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${topLeftSubscriptionNote}\n\n${legacyNote}`;
   const topLeftCorner = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${topLeftSubscriptionNote}\n\n${note}`;
-  for (const stored of [legacy, previous, cancel, twoOptions, twoOptionsCurrentOrg, cancelAccount, withoutExafunction, topLeftCorner]) {
+  const planOnly = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${subscriptionNote}\n\n${note}`;
+  for (const stored of [legacy, previous, cancel, twoOptions, twoOptionsCurrentOrg, cancelAccount, withoutExafunction, topLeftCorner, planOnly]) {
     expect(claimInstructionsMode(stored)).toBe(plan);
     const html = renderToStaticMarkup(<ClaimInstructions value={stored} />);
+    expect(html).toContain(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at `);
     expect(html).toContain('href="https://app.devin.ai/"');
     expect(html).toContain(subscriptionNoteHtml);
     expect(html).not.toContain("cancel your subscription");
