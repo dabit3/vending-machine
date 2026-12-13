@@ -59,9 +59,10 @@ const LEGACY_WINDSURF_NOTE =
 function preset(label: string) {
   return {
     label,
-    text: `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
+    text: `Redeem at checkout for a free Devin ${label} plan or on-demand credits at https://app.devin.ai/.\n\n${EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
     // Earlier wordings still stored on events; rendered as `text`.
     legacyTexts: [
+      `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${TOP_LEFT_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${TOP_LEFT_SUBSCRIPTION_NOTE}\n\n${LEGACY_WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${CANCEL_ACCOUNT_SUBSCRIPTION_NOTE}\n\n${LEGACY_WINDSURF_NOTE}`,
