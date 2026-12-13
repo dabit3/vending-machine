@@ -451,9 +451,12 @@ test("approving a flagged repeat claimer waives cooldown and surfaces them in li
     paginationOpts: { numItems: 500, cursor: null },
   });
   expect(firstPage.page).toEqual([]);
-  const waived = await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id });
-  expect(waived.hasMore).toBe(false);
-  expect(waived.entries).toMatchObject([
+  const waived = await admin.query(api.emails.listWaivedCooldowns, {
+    eventId: evD.id,
+    paginationOpts: { numItems: 50, cursor: null },
+  });
+  expect(waived.isDone).toBe(true);
+  expect(waived.page).toMatchObject([
     { email: attendeeKey, recent: 2, waived: true },
   ]);
 
@@ -468,7 +471,12 @@ test("approving a flagged repeat claimer waives cooldown and surfaces them in li
 
   // Once claimed, they leave listWaivedCooldowns.
   expect(
-    (await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id })).entries
+    (
+      await admin.query(api.emails.listWaivedCooldowns, {
+        eventId: evD.id,
+        paginationOpts: { numItems: 50, cursor: null },
+      })
+    ).page
   ).toEqual([]);
 });
 
@@ -497,7 +505,12 @@ test("approving a waitlist request for a repeat claimer waives cooldown so they 
 
   // Visible immediately in listWaivedCooldowns.
   expect(
-    (await admin.query(api.emails.listWaivedCooldowns, { eventId: evD.id })).entries
+    (
+      await admin.query(api.emails.listWaivedCooldowns, {
+        eventId: evD.id,
+        paginationOpts: { numItems: 50, cursor: null },
+      })
+    ).page
   ).toMatchObject([{ email: attendeeKey, recent: 2, waived: true }]);
 
   // Eligible without cooldown and receives the reserved code.

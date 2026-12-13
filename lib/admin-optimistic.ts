@@ -33,7 +33,7 @@ function releaseReservations(store: OptimisticLocalStore, eventId: Id<"events">,
 function filterCooldowns(store: OptimisticLocalStore, eventId: Id<"events">, keep: (id: Id<"emails">) => boolean) {
   // Preserve page cursors and boundaries while removing rows from loaded pages.
   update(store, api.emails.listCooldowns, (result, args) => args.eventId === eventId ? { ...result, page: result.page.filter((row) => keep(row.id)) } : result);
-  update(store, api.emails.listWaivedCooldowns, (result, args) => args.eventId === eventId ? { ...result, entries: result.entries.filter((row) => keep(row.id)) } : result);
+  update(store, api.emails.listWaivedCooldowns, (result, args) => args.eventId === eventId ? { ...result, page: result.page.filter((row) => keep(row.id)) } : result);
 }
 
 export function removeEmailOptimistic(store: OptimisticLocalStore, { id }: FunctionArgs<typeof api.emails.remove>) {
@@ -99,7 +99,7 @@ export function setCooldownOptimistic(store: OptimisticLocalStore, args: Functio
   if (!args.waived) {
     update(store, api.emails.listWaivedCooldowns, (result) => ({
       ...result,
-      entries: result.entries.filter((row) => row.id !== args.id),
+      page: result.page.filter((row) => row.id !== args.id),
     }));
   }
 }

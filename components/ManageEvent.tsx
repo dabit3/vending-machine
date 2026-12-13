@@ -3615,7 +3615,11 @@ function CooldownSectionInner({
   pluralLabel: string;
   onSetWaived: (args: { id: Id<"emails">; waived: boolean }) => Promise<unknown>;
 }) {
-  const waivedCooldowns = useQuery(api.emails.listWaivedCooldowns, { eventId });
+  const waivedCooldowns = usePaginatedQuery(
+    api.emails.listWaivedCooldowns,
+    { eventId },
+    { initialNumItems: COOLDOWN_PAGE_SIZE }
+  );
   const cooldowns = usePaginatedQuery(
     api.emails.listCooldowns,
     { eventId },
@@ -3624,7 +3628,7 @@ function CooldownSectionInner({
 
   const seen = new Set<Id<"emails">>();
   const entries = [
-    ...(waivedCooldowns?.entries ?? []),
+    ...waivedCooldowns.results,
     ...cooldowns.results,
   ].filter((row) => {
     if (seen.has(row.id)) return false;
@@ -3632,7 +3636,8 @@ function CooldownSectionInner({
     return true;
   });
   const hasMore =
-    cooldowns.status === "CanLoadMore" || waivedCooldowns?.hasMore === true;
+    waivedCooldowns.status === "CanLoadMore" ||
+    cooldowns.status === "CanLoadMore";
 
   if (entries.length === 0 && !hasMore) {
     return null;
@@ -3703,17 +3708,34 @@ function CooldownSectionInner({
           </li>
         ))}
       </ul>
-      {cooldowns.status === "CanLoadMore" ? (
-        <Button
-          variant="outline"
-          size="sm"
-          className="self-start"
-          onClick={() => cooldowns.loadMore(COOLDOWN_PAGE_SIZE)}
-        >
-          Check more {pluralLabel}
-        </Button>
-      ) : cooldowns.status === "LoadingMore" ? (
-        <p className="text-xs text-muted-dim">Checking…</p>
+      {waivedCooldowns.status === "CanLoadMore" ||
+      waivedCooldowns.status === "LoadingMore" ||
+      cooldowns.status === "CanLoadMore" ||
+      cooldowns.status === "LoadingMore" ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {waivedCooldowns.status === "CanLoadMore" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => waivedCooldowns.loadMore(COOLDOWN_PAGE_SIZE)}
+            >
+              Show more allowed
+            </Button>
+          ) : waivedCooldowns.status === "LoadingMore" ? (
+            <p className="text-xs text-muted-dim">Loading allowed…</p>
+          ) : null}
+          {cooldowns.status === "CanLoadMore" ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => cooldowns.loadMore(COOLDOWN_PAGE_SIZE)}
+            >
+              Check more {pluralLabel}
+            </Button>
+          ) : cooldowns.status === "LoadingMore" ? (
+            <p className="text-xs text-muted-dim">Checking…</p>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

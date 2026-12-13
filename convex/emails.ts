@@ -395,27 +395,28 @@ export const listCooldowns = query({
   },
 });
 export const COOLDOWN_PAGE_SIZE = 25;
-export const WAIVED_COOLDOWN_LIMIT = 100;
 
 // Unclaimed participants whose 60-day limit has been waived for this event,
-// read directly via the cooldownWaivedAt index so organizers always see people
-// they approved (via Flagged for review, waitlist, or Allow claim) without
-// paging through the full participant list.
+// paginated directly via the cooldownWaivedAt index so organizers always see
+// people they approved (via Flagged for review, waitlist, or Allow claim)
+// without paging through the full participant list.
 export const listWaivedCooldowns = query({
-  args: { eventId: v.id("events") },
+  args: { eventId: v.id("events"), paginationOpts: paginationOptsValidator },
   handler: async (ctx, args) => {
     await requireEventAdmin(ctx, args.eventId);
-    const rows = await ctx.db
+    const result = await ctx.db
       .query("emails")
       .withIndex("by_event_cooldownWaivedAt", (q) =>
         q.eq("eventId", args.eventId).gt("cooldownWaivedAt", 0)
       )
       .order("desc")
-      .take(WAIVED_COOLDOWN_LIMIT + 1);
-    const hasMore = rows.length > WAIVED_COOLDOWN_LIMIT;
+      .paginate({
+        ...args.paginationOpts,
+        numItems: Math.min(args.paginationOpts.numItems, COOLDOWN_PAGE_SIZE),
+      });
     const blacklistSet = await blacklistedKeySet(ctx);
-    const results = await Promise.all(
-      rows.slice(0, WAIVED_COOLDOWN_LIMIT).map(async (row) => {
+    const entries = await Promise.all(
+      result.page.map(async (row) => {
         if (row.blockedAt !== undefined) return null;
         if (isInBlacklistSet(blacklistSet, row.email)) return null;
         const history = await claimHistoryUnlessClaimedInEvent(
@@ -433,14 +434,14 @@ export const listWaivedCooldowns = query({
         };
       })
     );
-    const entries: {
+    const page: {
       id: Id<"emails">;
       email: string;
       recent: number;
       eligibleAt?: number;
       waived: boolean;
-    }[] = results.filter((entry) => entry !== null);
-    return { entries, hasMore };
+    }[] = entries.filter((entry) => entry !== null);
+    return { ...result, page };
   },
 });
 
