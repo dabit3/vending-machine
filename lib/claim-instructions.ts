@@ -13,9 +13,13 @@ function subscriptionNote(firstOption: string, firstStep: string) {
   ].join("\n");
 }
 
-function threeOptionNote(cancelOption: string, firstStep: string) {
+function threeOptionNote(
+  cancelOption: string,
+  firstStep: string,
+  leadIn = "If you already have a Devin subscription, you can redeem your coupon in one of these three ways:"
+) {
   return [
-    "If you already have a Devin subscription, you can redeem your coupon in one of these three ways:",
+    leadIn,
     `1. ${cancelOption}`,
     "2. Create a new account in your current org",
     `   - ${firstStep}`,
@@ -25,7 +29,18 @@ function threeOptionNote(cancelOption: string, firstStep: string) {
   ].join("\n");
 }
 
-const EXISTING_SUBSCRIPTION_NOTE = threeOptionNote(
+const ON_DEMAND_CREDITS_NOTE =
+  "Using the code for on-demand credits? Redeem it at checkout on your current account. You don't need any of the steps below.";
+
+function existingSubscriptionNote(label: string) {
+  return threeOptionNote(
+    "Cancel your current subscription, once the expiration date arrives sign up again with this code.",
+    "Click on the account name in the admin settings",
+    `If you already have a Devin subscription and want to use this code for a free Devin ${label} plan, redeem it in one of these three ways:`
+  );
+}
+
+const PREVIOUS_EXISTING_SUBSCRIPTION_NOTE = threeOptionNote(
   "Cancel your current subscription, once the expiration date arrives sign up again with this code.",
   "Click on the account name in the admin settings"
 );
@@ -59,10 +74,11 @@ const LEGACY_WINDSURF_NOTE =
 function preset(label: string) {
   return {
     label,
-    text: `Redeem at checkout for a free Devin ${label} plan or on-demand credits at https://app.devin.ai/.\n\n${EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
+    text: `Redeem at checkout for a free Devin ${label} plan or on-demand credits at https://app.devin.ai/.\n\n${ON_DEMAND_CREDITS_NOTE}\n\n${existingSubscriptionNote(label)}\n\n${WINDSURF_NOTE}`,
     // Earlier wordings still stored on events; rendered as `text`.
     legacyTexts: [
-      `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
+      `Redeem at checkout for a free Devin ${label} plan or on-demand credits at https://app.devin.ai/.\n\n${PREVIOUS_EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
+      `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${PREVIOUS_EXISTING_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${TOP_LEFT_SUBSCRIPTION_NOTE}\n\n${WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${TOP_LEFT_SUBSCRIPTION_NOTE}\n\n${LEGACY_WINDSURF_NOTE}`,
       `Redeem at checkout for a free Devin ${label} plan at https://app.devin.ai/.\n\n${CANCEL_ACCOUNT_SUBSCRIPTION_NOTE}\n\n${LEGACY_WINDSURF_NOTE}`,

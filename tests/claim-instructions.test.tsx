@@ -40,7 +40,9 @@ const topLeftSubscriptionNote = [
   '   - Click "Create new account"',
   "3. Sign up with a completely new email address",
 ].join("\n");
-const subscriptionNote = [
+const onDemandCreditsNote = "Using the code for on-demand credits? Redeem it at checkout on your current account. You don't need any of the steps below.";
+const onDemandCreditsNoteHtml = onDemandCreditsNote.replaceAll("'", "&#x27;");
+const previousThreeOptionNote = [
   "If you already have a Devin subscription, you can redeem your coupon in one of these three ways:",
   "1. Cancel your current subscription, once the expiration date arrives sign up again with this code.",
   "2. Create a new account in your current org",
@@ -49,8 +51,17 @@ const subscriptionNote = [
   '   - Click "Create new account"',
   "3. Sign up with a completely new email address",
 ].join("\n");
-const subscriptionNoteHtml = [
-  "<p>If you already have a Devin subscription, you can redeem your coupon in one of these three ways:</p>",
+const subscriptionNote = (label: string) => [
+  `If you already have a Devin subscription and want to use this code for a free Devin ${label} plan, redeem it in one of these three ways:`,
+  "1. Cancel your current subscription, once the expiration date arrives sign up again with this code.",
+  "2. Create a new account in your current org",
+  "   - Click on the account name in the admin settings",
+  "   - Click Switch account",
+  '   - Click "Create new account"',
+  "3. Sign up with a completely new email address",
+].join("\n");
+const subscriptionNoteHtml = (label: string) => [
+  `<p>If you already have a Devin subscription and want to use this code for a free Devin ${label} plan, redeem it in one of these three ways:</p>`,
   '<ol class="list-decimal pl-5">',
   "<li>Cancel your current subscription, once the expiration date arrives sign up again with this code.</li>",
   "<li>Create a new account in your current org",
@@ -69,7 +80,7 @@ const legacyNote = "If you had a previous Windsurf account and your code does no
 
 test.each(["pro", "max"] as const)("renders the updated %s preset with a checkout link and the three-option subscription note", (plan) => {
   const preset = CLAIM_INSTRUCTION_PRESETS[plan];
-  expect(preset.text).toBe(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at https://app.devin.ai/.\n\n${subscriptionNote}\n\n${note}`);
+  expect(preset.text).toBe(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at https://app.devin.ai/.\n\n${onDemandCreditsNote}\n\n${subscriptionNote(preset.label)}\n\n${note}`);
   expect(preset.text).not.toContain("cancel your subscription");
   expect(claimInstructionsMode(preset.text)).toBe(plan);
   const html = renderToStaticMarkup(<ClaimInstructions value={preset.text} />);
@@ -77,10 +88,10 @@ test.each(["pro", "max"] as const)("renders the updated %s preset with a checkou
   expect(html).toContain('href="https://app.devin.ai/"');
   expect(html).toContain('target="_blank"');
   expect(html).toContain('rel="noopener noreferrer"');
-  expect(html).toContain(`${subscriptionNoteHtml}\n<p>${noteHtml}</p>`);
+  expect(html).toContain(`<p>${onDemandCreditsNoteHtml}</p>\n${subscriptionNoteHtml(preset.label)}\n<p>${noteHtml}</p>`);
   expect(html).not.toContain("cancel your subscription");
   expect(html).not.toContain("Create new account in your current org");
-  expect(html.match(/<p\b/g)).toHaveLength(3);
+  expect(html.match(/<p\b/g)).toHaveLength(4);
 });
 
 test.each(["pro", "max"] as const)("recognizes and displays legacy %s presets without rewriting custom instructions", (plan) => {
@@ -93,13 +104,14 @@ test.each(["pro", "max"] as const)("recognizes and displays legacy %s presets wi
   const cancelAccount = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${cancelAccountSubscriptionNote}\n\n${legacyNote}`;
   const withoutExafunction = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${topLeftSubscriptionNote}\n\n${legacyNote}`;
   const topLeftCorner = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${topLeftSubscriptionNote}\n\n${note}`;
-  const planOnly = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${subscriptionNote}\n\n${note}`;
-  for (const stored of [legacy, previous, cancel, twoOptions, twoOptionsCurrentOrg, cancelAccount, withoutExafunction, topLeftCorner, planOnly]) {
+  const planOnly = `Redeem at checkout for a free Devin ${preset.label} plan at https://app.devin.ai/.\n\n${previousThreeOptionNote}\n\n${note}`;
+  const withOnDemandLead = `Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at https://app.devin.ai/.\n\n${previousThreeOptionNote}\n\n${note}`;
+  for (const stored of [legacy, previous, cancel, twoOptions, twoOptionsCurrentOrg, cancelAccount, withoutExafunction, topLeftCorner, planOnly, withOnDemandLead]) {
     expect(claimInstructionsMode(stored)).toBe(plan);
     const html = renderToStaticMarkup(<ClaimInstructions value={stored} />);
     expect(html).toContain(`Redeem at checkout for a free Devin ${preset.label} plan or on-demand credits at `);
     expect(html).toContain('href="https://app.devin.ai/"');
-    expect(html).toContain(subscriptionNoteHtml);
+    expect(html).toContain(`<p>${onDemandCreditsNoteHtml}</p>\n${subscriptionNoteHtml(preset.label)}`);
     expect(html).not.toContain("cancel your subscription");
     expect(html).not.toContain("Create new account in your current org");
     expect(html).not.toContain("Cancel your account");
@@ -110,7 +122,7 @@ test.each(["pro", "max"] as const)("recognizes and displays legacy %s presets wi
   expect(claimInstructionsMode(custom)).toBe("custom");
   const customHtml = renderToStaticMarkup(<ClaimInstructions value={custom} />);
   expect(customHtml).not.toContain("<a ");
-  expect(customHtml).not.toContain(subscriptionNoteHtml);
+  expect(customHtml).not.toContain(subscriptionNoteHtml(preset.label));
 });
 
 test("supports Markdown links, bare URLs, emphasis, lists, and existing line breaks", () => {
