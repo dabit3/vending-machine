@@ -92,7 +92,7 @@ Use `npx convex deploy --cmd 'npm run build'` as the build command (with `CONVEX
 2. Go to **SSL/TLS > Edge Certificates** and set **Minimum TLS Version** to **TLS 1.2**.
 3. Keep **TLS 1.3** enabled.
 
-Run `npm run check:tls` to verify. It exits non-zero if either host accepts TLS 1.0 or 1.1, or rejects TLS 1.2 or 1.3. Pass other hostnames as arguments to check them instead.
+Run `npm run check:tls` to verify. It exits non-zero unless each host refuses TLS 1.0 and 1.1 with a TLS alert or reset and accepts TLS 1.2 and 1.3. A local client that cannot offer TLS 1.0 or 1.1 counts as a failure, not a pass. Pass other hostnames as arguments to check them instead.
 
 ### Demo deploys on `*.vercel.app` (no custom domain)
 
