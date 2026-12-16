@@ -84,6 +84,16 @@ If generation fails, resume the same batch within 23 hours of its first attempt.
 
 Use `npx convex deploy --cmd 'npm run build'` as the build command (with `CONVEX_DEPLOY_KEY` set to a production deploy key) per the [Convex Vercel guide](https://docs.convex.dev/production/hosting/vercel) — it pushes functions to the prod Convex deployment and injects `NEXT_PUBLIC_CONVEX_URL` at build time.
 
+### Edge TLS (Cloudflare)
+
+`trydevin.ai` and `www.trydevin.ai` are proxied through Cloudflare, which terminates TLS before requests reach Vercel. Cloudflare must reject TLS 1.0 and TLS 1.1:
+
+1. In the Cloudflare dashboard, open the `trydevin.ai` zone.
+2. Go to **SSL/TLS > Edge Certificates** and set **Minimum TLS Version** to **TLS 1.2**.
+3. Keep **TLS 1.3** enabled.
+
+Run `npm run check:tls` to verify. It exits non-zero if either host accepts TLS 1.0 or 1.1, or rejects TLS 1.2 or 1.3. Pass other hostnames as arguments to check them instead.
+
 ### Demo deploys on `*.vercel.app` (no custom domain)
 
 Clerk production instances require a domain you own, but the **development instance works from any origin** — so a vercel.app deploy runs fine on dev keys (with the "Development mode" badge and dev usage limits):
