@@ -216,14 +216,14 @@ internal class StripeDraft {
         require(quantity != null && quantity in 1..500) { "Enter a quantity from 1 to 500." }
         require(redemptions != null && redemptions in 1..2) { "Choose one or two redemptions per code." }
         require(months != null && months in 1..12) { "Enter a duration from 1 to 12 months." }
-        val prefix = fields["prefix"].trim().uppercase()
-        require(prefix.matches(Regex("[A-Z]{0,4}"))) { "Use up to four ASCII letters for the prefix." }
+        val prefix = fields["prefix"].trim()
+        require(prefix.matches(Regex("[A-Za-z]{0,4}"))) { "Use up to four ASCII letters for the prefix." }
         val expiresAt = fields["expiry"].trim().takeIf { it.isNotBlank() }?.let {
             runCatching { LocalDate.parse(it).plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1 }
                 .getOrElse { throw IllegalArgumentException("Enter the expiry date as YYYY-MM-DD.") }
         }
         val result = args(
-            "name" to name, "codePrefix" to prefix.ifBlank { null }, "amountCents" to cents.toDouble(),
+            "name" to name, "codePrefix" to prefix.uppercase().ifBlank { null }, "amountCents" to cents.toDouble(),
             "quantity" to quantity.toDouble(), "redemptionsPerCode" to redemptions.toDouble(),
             "durationMonths" to months.toDouble(), "expiresAt" to expiresAt?.toDouble(),
             "expectedLive" to live, "confirmLive" to confirmLive,

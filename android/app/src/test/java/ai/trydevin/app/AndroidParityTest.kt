@@ -2,9 +2,23 @@ package ai.trydevin.app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
+import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
+    @Test
+    fun rejectsNonAsciiStripePrefixBeforeUppercasing() {
+        val draft = StripeDraft()
+        val config = Json.parseToJsonElement("""{"configured":true}""")
+        draft.fields["name"] = "Test batch"
+        draft.fields["amount"] = "20"
+        draft.fields["prefix"] = "ß"
+        assertThrows(IllegalArgumentException::class.java) { draft.payload(config) }
+        draft.fields["prefix"] = "ab"
+        assertEquals("AB", draft.payload(config)["codePrefix"])
+    }
+
     @Test
     fun importsXProfileUrlsWithTrailingSlashFromHandleColumn() {
         val rows = listOf(listOf("X handle"), listOf("https://x.com/Example/?s=20"))
