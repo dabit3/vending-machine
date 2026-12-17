@@ -90,7 +90,7 @@ struct CodeLibraryView: View {
             }
         }
         .sheet(isPresented: $showNewBatchSheet) {
-            NewStripeBatchSheet {
+            NewStripeBatchSheet(isLive: config?.live == true) {
                 Task { await load() }
             }
         }
@@ -103,7 +103,7 @@ struct CodeLibraryView: View {
     private func load() async {
         loading = true
         defer { loading = false }
-        async let cfg: StripeConfig? = try? appState.convex.query("stripeBatches:config")
+        async let cfg: StripeConfig? = try? appState.convex.query("stripeBatches:configuration")
         async let list: [StripeBatchSummary]? = try? appState.convex.query("stripeBatches:list")
         let (c, l) = await (cfg, list)
         config = c
@@ -163,6 +163,7 @@ private struct BatchDetailSheet: View {
 }
 
 private struct NewStripeBatchSheet: View {
+    let isLive: Bool
     let onCreated: () -> Void
     @Environment(AppState.self) private var appState
     @Environment(\.dismiss) private var dismiss
@@ -171,6 +172,7 @@ private struct NewStripeBatchSheet: View {
     @State private var prefix: String = "DEVIN"
     @State private var amountDollars: String = "500"
     @State private var quantity: String = "25"
+    @State private var confirmLive: Bool = false
     @State private var saving: Bool = false
     @State private var errorMessage: String?
 
@@ -185,6 +187,9 @@ private struct NewStripeBatchSheet: View {
                         .keyboardType(.numberPad)
                     TextField("Quantity", text: $quantity)
                         .keyboardType(.numberPad)
+                    if isLive {
+                        Toggle("Confirm creating LIVE Stripe codes", isOn: $confirmLive)
+                    }
                 }
                 if let errorMessage {
                     Section {
@@ -202,7 +207,7 @@ private struct NewStripeBatchSheet: View {
                     Button("Create") {
                         Task { await create() }
                     }
-                    .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (isLive && !confirmLive))
                 }
             }
         }
@@ -214,16 +219,20 @@ private struct NewStripeBatchSheet: View {
         defer { saving = false }
         let dollars = Int(amountDollars) ?? 500
         let qty = Int(quantity) ?? 10
+        var args: [String: JSONValue] = [
+            "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "amountCents": .int(dollars * 100),
+            "quantity": .int(qty),
+            "expectedLive": .bool(isLive),
+            "confirmLive": .bool(isLive ? confirmLive : false),
+            "requestId": .string(UUID().uuidString),
+        ]
+        let trimmedPrefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmedPrefix.isEmpty {
+            args["codePrefix"] = .string(trimmedPrefix)
+        }
         do {
-            try await appState.convex.mutationVoid(
-                "stripeBatches:create",
-                args: [
-                    "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
-                    "prefix": .string(prefix.trimmingCharacters(in: .whitespacesAndNewlines)),
-                    "amountCents": .int(dollars * 100),
-                    "quantity": .int(qty),
-                ]
-            )
+            try await appState.convex.mutationVoid("stripeBatches:create", args: args)
             appState.showToast("Batch generation started", kind: .success)
             onCreated()
             dismiss()
