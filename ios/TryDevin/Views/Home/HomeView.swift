@@ -33,39 +33,34 @@ struct HomeView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                BrandMarkView()
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                HStack(spacing: 12) {
-                    Button {
-                        appState.showQRScanner = true
-                    } label: {
-                        Image(systemName: "qrcode.viewfinder")
+            BrandToolbarItem()
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button {
+                    appState.showQRScanner = true
+                } label: {
+                    Image(systemName: "qrcode.viewfinder")
+                        .foregroundStyle(PaperTheme.foreground)
+                }
+                .accessibilityLabel("Scan QR or open event link")
+
+                Button {
+                    appState.showProfileSheet = true
+                } label: {
+                    if let user = appState.auth.user {
+                        ZStack {
+                            Circle()
+                                .fill(PaperTheme.primary)
+                                .frame(width: 28, height: 28)
+                            Text(user.initials)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(PaperTheme.primaryForeground)
+                        }
+                    } else {
+                        Image(systemName: "person.circle")
                             .foregroundStyle(PaperTheme.foreground)
                     }
-                    .accessibilityLabel("Scan QR or open event link")
-
-                    Button {
-                        appState.showProfileSheet = true
-                    } label: {
-                        if let user = appState.auth.user {
-                            ZStack {
-                                Circle()
-                                    .fill(PaperTheme.primary)
-                                    .frame(width: 28, height: 28)
-                                Text(user.initials)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(PaperTheme.primaryForeground)
-                            }
-                        } else {
-                            Image(systemName: "person.circle")
-                                .font(.system(size: 20))
-                                .foregroundStyle(PaperTheme.foreground)
-                        }
-                    }
-                    .accessibilityLabel("Account and theme")
                 }
+                .accessibilityLabel("Account and theme")
             }
         }
         .task(id: appState.auth.user?.id) {

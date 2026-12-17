@@ -25,3 +25,20 @@ struct BrandMarkView: View {
         .fixedSize()
     }
 }
+
+/// Top-left toolbar brand mark without the iOS 26+ Liquid Glass button capsule.
+struct BrandToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarItem(placement: .topBarLeading) {
+                BrandMarkView()
+                    .padding(.horizontal, 4)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+            ToolbarItem(placement: .topBarLeading) {
+                BrandMarkView()
+            }
+        }
+    }
+}
