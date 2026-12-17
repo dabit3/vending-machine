@@ -340,12 +340,18 @@ struct AdminDashboardView: View {
         loading = true
         defer { loading = false }
 
-        async let eventsTask: [ManagedEventItem]? = try? appState.convex.query("events:listManaged")
-        async let statsTask: [String: DashboardEventStats]? = try? appState.convex.query("events:dashboardStats")
-
-        let (e, s) = await (eventsTask, statsTask)
-        events = e ?? []
-        stats = s ?? [:]
+        let fetchedEvents: [ManagedEventItem] = (try? await appState.convex.query("events:listManaged")) ?? []
+        events = fetchedEvents
+        if fetchedEvents.isEmpty {
+            stats = [:]
+        } else {
+            let ids = fetchedEvents.map { JSONValue.string($0.id) }
+            let fetchedStats: [String: DashboardEventStats]? = try? await appState.convex.query(
+                "events:dashboardStats",
+                args: ["eventIds": .array(ids)]
+            )
+            stats = fetchedStats ?? [:]
+        }
     }
 
     private func handleSearchChange(_ value: String) async {
@@ -357,7 +363,7 @@ struct AdminDashboardView: View {
         searchingAttendee = true
         defer { searchingAttendee = false }
         attendeeResult = try? await appState.convex.query(
-            "events:searchAttendee",
+            "events:searchByAttendee",
             args: ["query": .string(trimmed)]
         )
     }
@@ -375,7 +381,7 @@ struct AdminDashboardView: View {
         syncingAll = true
         defer { syncingAll = false }
         do {
-            let res: SyncAllRedemptionsResult = try await appState.convex.mutation("codes:syncAllRedemptions")
+            let res: SyncAllRedemptionsResult = try await appState.convex.mutation("codes:syncAllStripeRedemptions")
             appState.showToast("Syncing \(res.stripeCodes) codes across \(res.eventsStarted) events", kind: .success)
             await loadDashboard()
         } catch {
