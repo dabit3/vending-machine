@@ -722,7 +722,7 @@ private struct EditEventSheet: View {
 
                 Section("Eligibility") {
                     Toggle("Dynamic (anyone can self-claim)", isOn: $dynamic)
-                    if event.identity == .email {
+                    if event.identity == .email && !dynamic {
                         TextField("Allowed domains (comma-separated)", text: $allowedDomainsText)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -772,21 +772,21 @@ private struct EditEventSheet: View {
         if let date = event.eventDate { args["eventDate"] = .string(date) }
         if let endDate = event.eventEndDate { args["eventEndDate"] = .string(endDate) }
 
-        let desc = description.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !desc.isEmpty { args["description"] = .string(desc) }
-        let note = adminNote.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !note.isEmpty { args["adminNote"] = .string(note) }
-        let contact = contactEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !contact.isEmpty { args["contactEmail"] = .string(contact) }
-        let instructions = claimInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !instructions.isEmpty { args["claimInstructions"] = .string(instructions) }
+        args["description"] = .string(description.trimmingCharacters(in: .whitespacesAndNewlines))
+        args["adminNote"] = .string(adminNote.trimmingCharacters(in: .whitespacesAndNewlines))
+        args["contactEmail"] = .string(contactEmail.trimmingCharacters(in: .whitespacesAndNewlines))
+        args["claimInstructions"] = .string(claimInstructions.trimmingCharacters(in: .whitespacesAndNewlines))
 
         if event.identity == .email {
-            let domains = allowedDomainsText
-                .split(separator: ",")
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-                .filter { !$0.isEmpty }
-            args["allowedDomains"] = .array(domains.map { .string($0) })
+            if dynamic {
+                args["allowedDomains"] = .array([])
+            } else {
+                let domains = allowedDomainsText
+                    .split(separator: ",")
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                    .filter { !$0.isEmpty }
+                args["allowedDomains"] = .array(domains.map { .string($0) })
+            }
         }
 
         do {
