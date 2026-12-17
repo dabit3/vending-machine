@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
@@ -498,7 +497,7 @@ internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emaile
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
             val credit = code.text("creditAmount").ifBlank { event.text("creditAmount") }
             if (credit.isNotBlank()) Text(credit)
-            Text(value, fontFamily = CodeFont, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.headlineSmall)
+            PromoCode(value)
             code.number("expiresAt")?.let { Text("Expires ${date(it)}") }
             code.number("claimedAt")?.let { Text("Claimed ${date(it)}") }
             receiptTerms(terms)?.let { Text(it) }

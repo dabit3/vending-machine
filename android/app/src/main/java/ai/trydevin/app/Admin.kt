@@ -69,10 +69,7 @@ private fun Dashboard(global: Boolean) {
     AttendeeHistory()
     SectionTitle("Events")
     Field("Search events", search, { search = it; limit = 10 })
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Choice("Active", !archived) { archived = false; limit = 10 }
-        Choice("Archived", archived) { archived = true; limit = 10 }
-    }
+    Segments(listOf(false, true), archived, { if (it) "Archived" else "Active" }) { archived = it; limit = 10 }
     QueryContent(managed, { retry++ }) { rows ->
         val events = rows.items().filter {
             it.flag("archived") == archived && listOf(it.text("name"), it.text("slug"), it.text("description"))
@@ -180,10 +177,8 @@ private fun EditEvent(id: String, global: Boolean) {
                 OutlinedButton({ nav.open(Route(Screen.EventQr, slug)) }) { Text("Event QR") }
                 OutlinedButton({ nav.open(Route(Screen.WalkUpAdmin, slug)) }) { Text("Walk-up") }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                (listOf("Overview", "Details", "Attendees", "Codes", "Organizers") + if (global) listOf("Stripe") else emptyList())
-                    .forEach { label -> Choice(label, tab == label) { tab = label } }
-            }
+            Segments(listOf("Overview", "Details", "Attendees", "Codes", "Organizers") +
+                if (global) listOf("Stripe") else emptyList(), tab, { it }) { tab = it }
             when (tab) {
                 "Details" -> EventForm(event)
                 "Attendees" -> AttendeeInventory(event, global)

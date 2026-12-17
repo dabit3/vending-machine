@@ -51,11 +51,7 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
     QueryContent(summary, { retry++ }) { stats ->
         Text("${stats.count("total")} attendees · ${stats.count("claimed")} claimed · ${stats.count("unclaimed")} unclaimed")
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        listOf("Attendees", "Flagged", "Cooldowns", "Blacklist hits").forEach { label ->
-            Choice(label, tab == label) { tab = label }
-        }
-    }
+    Segments(listOf("Attendees", "Flagged", "Cooldowns", "Blacklist hits"), tab, { it }) { tab = it }
     key(tab) {
         when (tab) {
             "Flagged" -> FlaggedEntries(id)
@@ -109,10 +105,8 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
                 }
                 Field("Search attendees", search, { search = it })
                 OutlinedButton({ applied = search.trim() }) { Text("Search") }
-                if (!dynamic) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    listOf("all", "claimed", "unclaimed").forEach {
-                        Choice(it.replaceFirstChar(Char::uppercase), filter == it) { filter = it }
-                    }
+                if (!dynamic) {
+                    Segments(listOf("all", "claimed", "unclaimed"), filter, { it.replaceFirstChar(Char::uppercase) }) { filter = it }
                 }
                 Paged("emails:listPage", base + args("filter" to filter, "search" to applied), "No matching attendees.") { row ->
                     key(row.text("email")) { AttendeeRow(id, row) }
@@ -206,15 +200,11 @@ private fun FlaggedEntries(id: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Cooldowns(id: String) {
     val backend = LocalBackend.current
     var waivedOnly by rememberSaveable { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Choice("On cooldown", !waivedOnly) { waivedOnly = false }
-        Choice("Waived", waivedOnly) { waivedOnly = true }
-    }
+    Segments(listOf(false, true), waivedOnly, { if (it) "Waived" else "On cooldown" }) { waivedOnly = it }
     Paged(if (waivedOnly) "emails:listWaivedCooldowns" else "emails:listCooldowns",
         args("eventId" to id), "No matching cooldowns.") { row ->
         key(row.text("id")) { Panel {
@@ -362,7 +352,7 @@ private fun CodeRow(row: JsonElement) {
     val code = row.text("code")
     val identity = row.text("claimedBy")
     Panel {
-        Text(code, style = MaterialTheme.typography.titleMedium)
+        PromoCode(code, prominent = false)
         if (identity.isNotBlank()) Text("Claimed by $identity")
         if (row.text("reservedFor").isNotBlank()) Text("Reserved for ${row.text("reservedFor")}")
         row.number("expiresAt")?.let { Text("Expires ${date(it)}") }

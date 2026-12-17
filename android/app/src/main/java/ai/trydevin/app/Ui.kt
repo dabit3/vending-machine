@@ -9,9 +9,14 @@ import android.os.PersistableBundle
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -23,6 +28,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button as MaterialButton
@@ -44,11 +52,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import kotlinx.coroutines.CancellationException
@@ -162,8 +178,55 @@ internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
             contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
         ),
         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline),
-        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
-    ) { Text(label) }
+        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.xs),
+    ) { Text(label, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> Segments(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().clip(ControlShape).background(colors.surfaceVariant)
+            .selectableGroup().padding(Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.xs),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
+    ) {
+        options.forEach { option ->
+            val active = selected == option
+            Box(
+                modifier = Modifier.clip(shape)
+                    .background(if (active) colors.primaryContainer else Color.Transparent)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(option) })
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .padding(horizontal = Space.md, vertical = Space.xs),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label(option), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
+                    color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PromoCode(value: String, prominent: Boolean = true) {
+    val preferredStyle = (if (prominent) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium)
+        .copy(fontFamily = CodeFont, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    val minimum = minOf(preferredStyle.fontSize.value, 16f).sp
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = !measurer.measure(value, style = preferredStyle.copy(fontSize = minimum), softWrap = false,
+            maxLines = 1, constraints = Constraints(maxWidth = constraints.maxWidth)).hasVisualOverflow
+        if (fits) {
+            Text(value, Modifier.fillMaxWidth(), style = preferredStyle, maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minimum, preferredStyle.fontSize, 0.5.sp))
+        } else {
+            Text(value, Modifier.horizontalScroll(rememberScrollState()), style = preferredStyle.copy(fontSize = minimum),
+                maxLines = 1, softWrap = false)
+        }
+    }
 }
 
 @Composable

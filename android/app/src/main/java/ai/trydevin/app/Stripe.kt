@@ -1,8 +1,5 @@
 package ai.trydevin.app
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,7 +13,6 @@ import kotlinx.serialization.json.JsonElement
 import java.text.NumberFormat
 import java.util.Locale
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CodeLibrary() {
     val nav = LocalNavigation.current
@@ -24,11 +20,8 @@ internal fun CodeLibrary() {
     Heading("Code library", "Stripe promo codes")
     Text("Generate standalone blocks, track their status, and attach saved codes to events.")
     Button({ nav.open(Route(Screen.NewBatch)) }) { Text("Generate codes") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        for ((id, label) in listOf("all" to "All", "available" to "Available", "assigned" to "Assigned", "attention" to "Needs attention")) {
-            Choice(label, filter == id) { filter = id }
-        }
-    }
+    val filters = mapOf("all" to "All", "available" to "Available", "assigned" to "Assigned", "attention" to "Needs attention")
+    Segments(filters.keys.toList(), filter, filters::getValue) { filter = it }
     Paged("stripeBatches:history", args("filter" to filter), "No code batches match this filter.") { batch ->
         key(batch.text("_id")) { BatchCard(batch) }
     }
