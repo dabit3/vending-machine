@@ -10,13 +10,8 @@ struct ClaimedCode: Codable, Identifiable, Equatable, Hashable, Sendable {
 }
 
 struct CooldownInfo: Codable, Equatable, Sendable {
-    let recent: [RecentClaim]
+    let recent: Int
     let eligibleAt: Double
-
-    struct RecentClaim: Codable, Equatable, Sendable {
-        let eventName: String?
-        let claimedAt: Double
-    }
 }
 
 struct PreviewCodeOption: Codable, Equatable, Sendable {

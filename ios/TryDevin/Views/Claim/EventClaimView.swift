@@ -251,7 +251,9 @@ struct EventClaimView: View {
                     .paperCard(padding: 14, cornerRadius: 12, background: PaperTheme.surface)
             }
 
-            if event.soldOut && !preview {
+            if let cooldown = eligibility.cooldown, !preview {
+                cooldownCard(cooldown: cooldown)
+            } else if event.soldOut && !preview {
                 VStack(alignment: .leading, spacing: 8) {
                     EyebrowText(text: "Out of stock")
                     Text("All codes for this event have been claimed.")
@@ -341,10 +343,11 @@ struct EventClaimView: View {
                     .paperCard(padding: 14, cornerRadius: 12, background: PaperTheme.surface)
                 }
 
-                // Step 3: Dynamic event name input
-                if event.dynamic {
+                // Step 3: Self-enrolling event name input (dynamic or company-domain events)
+                let requiresSelfEnrollName = event.dynamic || !(event.allowedDomains ?? []).isEmpty
+                if requiresSelfEnrollName {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Your name (optional)")
+                        Text("Your name")
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(PaperTheme.foreground)
                         TextField("Full name", text: $dynamicName)
@@ -358,6 +361,7 @@ struct EventClaimView: View {
 
                 let canClaim = (!needsInstructions || viewed)
                     && (event.claimMode == .all || event.codeTypes.count <= 1 || selectedCodeType != nil)
+                    && (!requiresSelfEnrollName || !dynamicName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 Button {
                     Task { await performClaim(event: event) }
@@ -380,7 +384,7 @@ struct EventClaimView: View {
     @ViewBuilder
     private func ineligibleView(event: EventBySlug, eligibility: EligibilityResult) -> some View {
         switch eligibility.reason {
-        case "domain_mismatch":
+        case "wrong_domain", "domain_mismatch":
             domainMismatchCard(event: event, allowedDomains: eligibility.allowedDomains ?? event.allowedDomains ?? [])
         case "cooldown":
             cooldownCard(cooldown: eligibility.cooldown)
@@ -480,8 +484,8 @@ struct EventClaimView: View {
                 Text("You'll be eligible to claim again on \(date.formatted(date: .abbreviated, time: .omitted)).")
                     .font(.subheadline)
                     .foregroundStyle(PaperTheme.mutedForeground)
-                ForEach(Array(cooldown.recent.enumerated()), id: \.offset) { _, rec in
-                    Text("• \(rec.eventName ?? "Event") (\(TryDevinFormatters.formatClaimDate(rec.claimedAt)))")
+                if cooldown.recent > 0 {
+                    Text("\(cooldown.recent) recent \(cooldown.recent == 1 ? "claim" : "claims") in the cooldown window.")
                         .font(.caption)
                         .foregroundStyle(PaperTheme.mutedDim)
                 }
@@ -641,7 +645,7 @@ struct EventClaimView: View {
             args["codeType"] = .string(type)
         }
         let trimmedName = dynamicName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if event.dynamic && !trimmedName.isEmpty {
+        if (event.dynamic || !(event.allowedDomains ?? []).isEmpty) && !trimmedName.isEmpty {
             args["name"] = .string(trimmedName)
         }
         if instructionsAck {
