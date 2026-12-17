@@ -1,0 +1,500 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		AB448BACB6278B84EC78240E /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E9DCABA0F941C89A68E28B8A /* Assets.xcassets */; };
+		32E8F8AF49B391D883923211 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7EACEC72D613DE9E827EEB1 /* AppConfig.swift */; };
+		1A1504E8ED3DB3E14C3EB9A3 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B9A82A603C8FBB2EC24CB46 /* AppState.swift */; };
+		299BABC1733A6B87E5C6FA58 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67179A0F88573F6DDC537245 /* DeepLink.swift */; };
+		56CFAF572FD6366AB205903E /* TryDevinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D00213481D1D4D16979D1B4 /* TryDevinApp.swift */; };
+		EE90561C404D88DEB30A3F50 /* BrandMarkView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 276D74B842D962B2E59874C4 /* BrandMarkView.swift */; };
+		618FD6A9C8AC34C661AA08B1 /* MarkdownTextView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47380BF37F7177F273CAA788 /* MarkdownTextView.swift */; };
+		EA426207B09B8DBD87F9C712 /* ProfileMenuSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7730C6886172F947EF020A /* ProfileMenuSheet.swift */; };
+		75BF9964A41BDDE6C5FD0D85 /* QRCodeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F8AFD23D7D46B61296B0E6 /* QRCodeView.swift */; };
+		11F2BF4F55476F323681EDE1 /* QRScannerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F32DE6A3E2BB4DD4DB00015 /* QRScannerSheet.swift */; };
+		4B691EAE73BC1E51FA12029C /* ReceiptCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0639ABA77549C8B7F571844 /* ReceiptCardView.swift */; };
+		930570CC8E64B466E35FAD6B /* ToastOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E86FEF1CEABF3F899E7D185 /* ToastOverlay.swift */; };
+		9C09C7CDC6B9A150E2CE1B93 /* ClerkAuthService.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEC58853AAF9C561C77CF587 /* ClerkAuthService.swift */; };
+		A6265E78D049E60181761FD6 /* ConvexClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8999514EEB4A6D2957E0AB46 /* ConvexClient.swift */; };
+		8ACBB5C1A446A9DEBDE0B4C1 /* Formatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCCDB2E38EA3BCF97F6F255D /* Formatters.swift */; };
+		20A3ECAAB1A2A8D3E47EA686 /* KeychainStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5EAF312839790C337EFDBF2 /* KeychainStorage.swift */; };
+		D25343064056DC451727D638 /* OfflineCodeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90DF9EF3048127C74CB08673 /* OfflineCodeStore.swift */; };
+		CB6C1E5200C9685F390B229D /* AdminModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E3A07031C47A2A989CE5376 /* AdminModels.swift */; };
+		6B6196A120EDACE34537347B /* ClaimModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8998E83799AD9FC8578EBD61 /* ClaimModels.swift */; };
+		69C091A6A99950A96648EBD8 /* EventModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39F5D96FC426273A1C738255 /* EventModels.swift */; };
+		7C41D67D24D6554904778E58 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94A5D3EEF0830DE8602BAB35 /* Theme.swift */; };
+		73D31A7F2DF585C1A1ACD6D0 /* ThemePreference.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6806DA856A39562E73C2A5C /* ThemePreference.swift */; };
+		FD43A829CFA729D271923F76 /* AdminDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26C228E503E14DEF7AD8C794 /* AdminDashboardView.swift */; };
+		B5F5915B2D8D7848B8CD760C /* BlacklistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9142069625FFC34365F44B4 /* BlacklistView.swift */; };
+		ADD2E73A3D8FCCE0D72F7D18 /* CodeLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D6ED395E19C632B7A58DCD5 /* CodeLibraryView.swift */; };
+		821AA12391A79E2FDE1EBEF5 /* ManageEventView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359C95ECD31418B38552C9A0 /* ManageEventView.swift */; };
+		70E0F30A4993FD6B28EB4E22 /* NewEventView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6B36EFC0811607BC2D995B9 /* NewEventView.swift */; };
+		5C2B35059E09042EA46F732E /* SystemAdminsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 273CC28D4D553E5D83D3032B /* SystemAdminsView.swift */; };
+		463B21BCAEA974FF0FDD726B /* WalkUpConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4CF28F18BADC8A8117C1732 /* WalkUpConsoleView.swift */; };
+		371574ABAD4EFA8F1EE44F45 /* SignInSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 894207A1336A35984191D9A6 /* SignInSheetView.swift */; };
+		A526AD79C3E3F011F2DE1355 /* EventClaimView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8464A59386F86FBD8AE230D /* EventClaimView.swift */; };
+		D307553A61EC482A13EDAD8A /* EventQRView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F374CDB5C83F740AB7CA13B /* EventQRView.swift */; };
+		D22B18CA61DD3909C3781413 /* PickupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62377029CB6144C6B5FA2BDE /* PickupView.swift */; };
+		0D5B591DA594839C20F4F80A /* WalkUpSelfClaimView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AD4EE85E7097A02B60E6160 /* WalkUpSelfClaimView.swift */; };
+		047EE985A12DBC10129632CB /* GetStartedView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7C24E9AEEC29C92FBBB5639 /* GetStartedView.swift */; };
+		BA88520A88BC6FBDFF9BBE16 /* LegalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AA4FF26165E2D96306A9911 /* LegalView.swift */; };
+		A25765161E20B0D7888DB655 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B5FB4F7020976A0F3D4A29B /* HomeView.swift */; };
+		2694BD18C3CCEEA17D5E3203 /* MyCodesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49D01DB8F56F76D23B1AC2DC /* MyCodesView.swift */; };
+		7DCE3D48A6542F0DB8AAE095 /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C0BC3377E6DA217FFD36D31 /* RootTabView.swift */; };
+		E7F8CA56664932B13274C1CE /* TryDevinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 639BFE150A166D7A759A04D9 /* TryDevinTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		83A8297435215A3C81E6A85B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CCD1BDFE40AA20836710EC01;
+			remoteInfo = TryDevin;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		5718BA8B2965F0F686C8E55B /* TryDevin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = TryDevin.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4EF5F27FC2840F4EF5595DEE /* TryDevinTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = TryDevinTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		E9DCABA0F941C89A68E28B8A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = TryDevin/Assets.xcassets; sourceTree = "<group>"; };
+		4D01ACE00B895498F7750CB6 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = TryDevin/Info.plist; sourceTree = "<group>"; };
+		C7EACEC72D613DE9E827EEB1 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppConfig.swift"; path = "TryDevin/App/AppConfig.swift"; sourceTree = "<group>"; };
+		1B9A82A603C8FBB2EC24CB46 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AppState.swift"; path = "TryDevin/App/AppState.swift"; sourceTree = "<group>"; };
+		67179A0F88573F6DDC537245 /* DeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "DeepLink.swift"; path = "TryDevin/App/DeepLink.swift"; sourceTree = "<group>"; };
+		3D00213481D1D4D16979D1B4 /* TryDevinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TryDevinApp.swift"; path = "TryDevin/App/TryDevinApp.swift"; sourceTree = "<group>"; };
+		276D74B842D962B2E59874C4 /* BrandMarkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BrandMarkView.swift"; path = "TryDevin/Components/BrandMarkView.swift"; sourceTree = "<group>"; };
+		47380BF37F7177F273CAA788 /* MarkdownTextView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownTextView.swift"; path = "TryDevin/Components/MarkdownTextView.swift"; sourceTree = "<group>"; };
+		CB7730C6886172F947EF020A /* ProfileMenuSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProfileMenuSheet.swift"; path = "TryDevin/Components/ProfileMenuSheet.swift"; sourceTree = "<group>"; };
+		B4F8AFD23D7D46B61296B0E6 /* QRCodeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QRCodeView.swift"; path = "TryDevin/Components/QRCodeView.swift"; sourceTree = "<group>"; };
+		8F32DE6A3E2BB4DD4DB00015 /* QRScannerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "QRScannerSheet.swift"; path = "TryDevin/Components/QRScannerSheet.swift"; sourceTree = "<group>"; };
+		B0639ABA77549C8B7F571844 /* ReceiptCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReceiptCardView.swift"; path = "TryDevin/Components/ReceiptCardView.swift"; sourceTree = "<group>"; };
+		3E86FEF1CEABF3F899E7D185 /* ToastOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ToastOverlay.swift"; path = "TryDevin/Components/ToastOverlay.swift"; sourceTree = "<group>"; };
+		BEC58853AAF9C561C77CF587 /* ClerkAuthService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ClerkAuthService.swift"; path = "TryDevin/Core/ClerkAuthService.swift"; sourceTree = "<group>"; };
+		8999514EEB4A6D2957E0AB46 /* ConvexClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ConvexClient.swift"; path = "TryDevin/Core/ConvexClient.swift"; sourceTree = "<group>"; };
+		BCCDB2E38EA3BCF97F6F255D /* Formatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Formatters.swift"; path = "TryDevin/Core/Formatters.swift"; sourceTree = "<group>"; };
+		D5EAF312839790C337EFDBF2 /* KeychainStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "KeychainStorage.swift"; path = "TryDevin/Core/KeychainStorage.swift"; sourceTree = "<group>"; };
+		90DF9EF3048127C74CB08673 /* OfflineCodeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "OfflineCodeStore.swift"; path = "TryDevin/Core/OfflineCodeStore.swift"; sourceTree = "<group>"; };
+		8E3A07031C47A2A989CE5376 /* AdminModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AdminModels.swift"; path = "TryDevin/Models/AdminModels.swift"; sourceTree = "<group>"; };
+		8998E83799AD9FC8578EBD61 /* ClaimModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ClaimModels.swift"; path = "TryDevin/Models/ClaimModels.swift"; sourceTree = "<group>"; };
+		39F5D96FC426273A1C738255 /* EventModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EventModels.swift"; path = "TryDevin/Models/EventModels.swift"; sourceTree = "<group>"; };
+		94A5D3EEF0830DE8602BAB35 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "Theme.swift"; path = "TryDevin/Theme/Theme.swift"; sourceTree = "<group>"; };
+		B6806DA856A39562E73C2A5C /* ThemePreference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ThemePreference.swift"; path = "TryDevin/Theme/ThemePreference.swift"; sourceTree = "<group>"; };
+		26C228E503E14DEF7AD8C794 /* AdminDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AdminDashboardView.swift"; path = "TryDevin/Views/Admin/AdminDashboardView.swift"; sourceTree = "<group>"; };
+		E9142069625FFC34365F44B4 /* BlacklistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "BlacklistView.swift"; path = "TryDevin/Views/Admin/BlacklistView.swift"; sourceTree = "<group>"; };
+		6D6ED395E19C632B7A58DCD5 /* CodeLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CodeLibraryView.swift"; path = "TryDevin/Views/Admin/CodeLibraryView.swift"; sourceTree = "<group>"; };
+		359C95ECD31418B38552C9A0 /* ManageEventView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManageEventView.swift"; path = "TryDevin/Views/Admin/ManageEventView.swift"; sourceTree = "<group>"; };
+		F6B36EFC0811607BC2D995B9 /* NewEventView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NewEventView.swift"; path = "TryDevin/Views/Admin/NewEventView.swift"; sourceTree = "<group>"; };
+		273CC28D4D553E5D83D3032B /* SystemAdminsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SystemAdminsView.swift"; path = "TryDevin/Views/Admin/SystemAdminsView.swift"; sourceTree = "<group>"; };
+		E4CF28F18BADC8A8117C1732 /* WalkUpConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WalkUpConsoleView.swift"; path = "TryDevin/Views/Admin/WalkUpConsoleView.swift"; sourceTree = "<group>"; };
+		894207A1336A35984191D9A6 /* SignInSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SignInSheetView.swift"; path = "TryDevin/Views/Auth/SignInSheetView.swift"; sourceTree = "<group>"; };
+		A8464A59386F86FBD8AE230D /* EventClaimView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EventClaimView.swift"; path = "TryDevin/Views/Claim/EventClaimView.swift"; sourceTree = "<group>"; };
+		5F374CDB5C83F740AB7CA13B /* EventQRView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "EventQRView.swift"; path = "TryDevin/Views/Claim/EventQRView.swift"; sourceTree = "<group>"; };
+		62377029CB6144C6B5FA2BDE /* PickupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PickupView.swift"; path = "TryDevin/Views/Claim/PickupView.swift"; sourceTree = "<group>"; };
+		3AD4EE85E7097A02B60E6160 /* WalkUpSelfClaimView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WalkUpSelfClaimView.swift"; path = "TryDevin/Views/Claim/WalkUpSelfClaimView.swift"; sourceTree = "<group>"; };
+		C7C24E9AEEC29C92FBBB5639 /* GetStartedView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GetStartedView.swift"; path = "TryDevin/Views/Guide/GetStartedView.swift"; sourceTree = "<group>"; };
+		9AA4FF26165E2D96306A9911 /* LegalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "LegalView.swift"; path = "TryDevin/Views/Guide/LegalView.swift"; sourceTree = "<group>"; };
+		5B5FB4F7020976A0F3D4A29B /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HomeView.swift"; path = "TryDevin/Views/Home/HomeView.swift"; sourceTree = "<group>"; };
+		49D01DB8F56F76D23B1AC2DC /* MyCodesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MyCodesView.swift"; path = "TryDevin/Views/MyCodes/MyCodesView.swift"; sourceTree = "<group>"; };
+		2C0BC3377E6DA217FFD36D31 /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RootTabView.swift"; path = "TryDevin/Views/RootTabView.swift"; sourceTree = "<group>"; };
+		639BFE150A166D7A759A04D9 /* TryDevinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TryDevinTests.swift"; path = "TryDevinTests/TryDevinTests.swift"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		205F2BC6E24D7D856CEED464 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D8BB80BA9436BB8095981AD3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		6CFC827E67DCAE34C72B9CED = {
+			isa = PBXGroup;
+			children = (
+				1DF401F405384E02A0BF02D3 /* TryDevin */,
+				50FC7FC607A5DF72992AD318 /* TryDevinTests */,
+				021F2B7F3E0C61452C987484 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		021F2B7F3E0C61452C987484 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5718BA8B2965F0F686C8E55B /* TryDevin.app */,
+				4EF5F27FC2840F4EF5595DEE /* TryDevinTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1DF401F405384E02A0BF02D3 /* TryDevin */ = {
+			isa = PBXGroup;
+			children = (
+				E9DCABA0F941C89A68E28B8A,
+				4D01ACE00B895498F7750CB6,
+				C7EACEC72D613DE9E827EEB1,
+				1B9A82A603C8FBB2EC24CB46,
+				67179A0F88573F6DDC537245,
+				3D00213481D1D4D16979D1B4,
+				276D74B842D962B2E59874C4,
+				47380BF37F7177F273CAA788,
+				CB7730C6886172F947EF020A,
+				B4F8AFD23D7D46B61296B0E6,
+				8F32DE6A3E2BB4DD4DB00015,
+				B0639ABA77549C8B7F571844,
+				3E86FEF1CEABF3F899E7D185,
+				BEC58853AAF9C561C77CF587,
+				8999514EEB4A6D2957E0AB46,
+				BCCDB2E38EA3BCF97F6F255D,
+				D5EAF312839790C337EFDBF2,
+				90DF9EF3048127C74CB08673,
+				8E3A07031C47A2A989CE5376,
+				8998E83799AD9FC8578EBD61,
+				39F5D96FC426273A1C738255,
+				94A5D3EEF0830DE8602BAB35,
+				B6806DA856A39562E73C2A5C,
+				26C228E503E14DEF7AD8C794,
+				E9142069625FFC34365F44B4,
+				6D6ED395E19C632B7A58DCD5,
+				359C95ECD31418B38552C9A0,
+				F6B36EFC0811607BC2D995B9,
+				273CC28D4D553E5D83D3032B,
+				E4CF28F18BADC8A8117C1732,
+				894207A1336A35984191D9A6,
+				A8464A59386F86FBD8AE230D,
+				5F374CDB5C83F740AB7CA13B,
+				62377029CB6144C6B5FA2BDE,
+				3AD4EE85E7097A02B60E6160,
+				C7C24E9AEEC29C92FBBB5639,
+				9AA4FF26165E2D96306A9911,
+				5B5FB4F7020976A0F3D4A29B,
+				49D01DB8F56F76D23B1AC2DC,
+				2C0BC3377E6DA217FFD36D31,
+			);
+			name = TryDevin;
+			sourceTree = "<group>";
+		};
+		50FC7FC607A5DF72992AD318 /* TryDevinTests */ = {
+			isa = PBXGroup;
+			children = (
+				639BFE150A166D7A759A04D9,
+			);
+			name = TryDevinTests;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CCD1BDFE40AA20836710EC01 /* TryDevin */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6D8FB42965893BD12EA629B4 /* Build configuration list for PBXNativeTarget "TryDevin" */;
+			buildPhases = (
+				DBF6CD71B0C4EC30100789D3 /* Sources */,
+				205F2BC6E24D7D856CEED464 /* Frameworks */,
+				05E689F15507506FE0040640 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TryDevin;
+			productName = TryDevin;
+			productReference = 5718BA8B2965F0F686C8E55B /* TryDevin.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5D9688571339E638D7EAD326 /* TryDevinTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E3ABA344610D530E77AA32DF /* Build configuration list for PBXNativeTarget "TryDevinTests" */;
+			buildPhases = (
+				BE4BC27101E7F29EB444ED01 /* Sources */,
+				D8BB80BA9436BB8095981AD3 /* Frameworks */,
+				9675AE965AB2731D6C0E64EA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9923D57192D3347AD924AC23 /* PBXTargetDependency */,
+			);
+			name = TryDevinTests;
+			productName = TryDevinTests;
+			productReference = 4EF5F27FC2840F4EF5595DEE /* TryDevinTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					5D9688571339E638D7EAD326 = {
+						TestTargetID = CCD1BDFE40AA20836710EC01;
+					};
+				};
+			};
+			buildConfigurationList = B21C1D195CCB6F2828E1C10C /* Build configuration list for PBXProject "TryDevin" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6CFC827E67DCAE34C72B9CED;
+			productRefGroup = 021F2B7F3E0C61452C987484 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CCD1BDFE40AA20836710EC01 /* TryDevin */,
+				5D9688571339E638D7EAD326 /* TryDevinTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		05E689F15507506FE0040640 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AB448BACB6278B84EC78240E /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9675AE965AB2731D6C0E64EA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DBF6CD71B0C4EC30100789D3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				32E8F8AF49B391D883923211,
+				1A1504E8ED3DB3E14C3EB9A3,
+				299BABC1733A6B87E5C6FA58,
+				56CFAF572FD6366AB205903E,
+				EE90561C404D88DEB30A3F50,
+				618FD6A9C8AC34C661AA08B1,
+				EA426207B09B8DBD87F9C712,
+				75BF9964A41BDDE6C5FD0D85,
+				11F2BF4F55476F323681EDE1,
+				4B691EAE73BC1E51FA12029C,
+				930570CC8E64B466E35FAD6B,
+				9C09C7CDC6B9A150E2CE1B93,
+				A6265E78D049E60181761FD6,
+				8ACBB5C1A446A9DEBDE0B4C1,
+				20A3ECAAB1A2A8D3E47EA686,
+				D25343064056DC451727D638,
+				CB6C1E5200C9685F390B229D,
+				6B6196A120EDACE34537347B,
+				69C091A6A99950A96648EBD8,
+				7C41D67D24D6554904778E58,
+				73D31A7F2DF585C1A1ACD6D0,
+				FD43A829CFA729D271923F76,
+				B5F5915B2D8D7848B8CD760C,
+				ADD2E73A3D8FCCE0D72F7D18,
+				821AA12391A79E2FDE1EBEF5,
+				70E0F30A4993FD6B28EB4E22,
+				5C2B35059E09042EA46F732E,
+				463B21BCAEA974FF0FDD726B,
+				371574ABAD4EFA8F1EE44F45,
+				A526AD79C3E3F011F2DE1355,
+				D307553A61EC482A13EDAD8A,
+				D22B18CA61DD3909C3781413,
+				0D5B591DA594839C20F4F80A,
+				047EE985A12DBC10129632CB,
+				BA88520A88BC6FBDFF9BBE16,
+				A25765161E20B0D7888DB655,
+				2694BD18C3CCEEA17D5E3203,
+				7DCE3D48A6542F0DB8AAE095,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE4BC27101E7F29EB444ED01 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E7F8CA56664932B13274C1CE,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		9923D57192D3347AD924AC23 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CCD1BDFE40AA20836710EC01 /* TryDevin */;
+			targetProxy = 83A8297435215A3C81E6A85B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5E8ACABCCBE1DB5D311988C9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		F84FD35CA8548076F2B51EDF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		9303EFBCAFCD82C17933C9EB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TryDevin/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.trydevin.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		0F8B4C7FB77C768D3A78A504 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_ACCENT_COLOR_NAME = AccentColor;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = TryDevin/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.trydevin.ios;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		09B6DCF0C6D0455590144B37 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.trydevin.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TryDevin.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TryDevin";
+			};
+			name = Debug;
+		};
+		3BBB579A9CE7EF759F02D037 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = ai.trydevin.ios.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/TryDevin.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/TryDevin";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B21C1D195CCB6F2828E1C10C /* Build configuration list for PBXProject "TryDevin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E8ACABCCBE1DB5D311988C9 /* Debug */,
+				F84FD35CA8548076F2B51EDF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6D8FB42965893BD12EA629B4 /* Build configuration list for PBXNativeTarget "TryDevin" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9303EFBCAFCD82C17933C9EB /* Debug */,
+				0F8B4C7FB77C768D3A78A504 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E3ABA344610D530E77AA32DF /* Build configuration list for PBXNativeTarget "TryDevinTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				09B6DCF0C6D0455590144B37 /* Debug */,
+				3BBB579A9CE7EF759F02D037 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

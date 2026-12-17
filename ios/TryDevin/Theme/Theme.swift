@@ -1,0 +1,298 @@
+import SwiftUI
+import UIKit
+
+/// Exact port of TryDevin's "Paper" monochromatic light/dark design system (`app/globals.css`).
+enum PaperTheme {
+    static let background = adaptive(light: 0xFAFAFA, dark: 0x121212)
+    static let card = adaptive(light: 0xFFFFFF, dark: 0x161616)
+    static let surface = adaptive(light: 0xF1F1F1, dark: 0x1A1A1A)
+    static let surfaceHover = adaptive(light: 0xE8E8E8, dark: 0x303030)
+    static let border = adaptive(light: 0xDCDCDC, dark: 0x333333)
+    static let borderStrong = adaptive(light: 0xB8B8B8, dark: 0x4A4A4A)
+    static let foreground = adaptive(light: 0x202020, dark: 0xF2F2F2)
+    static let mutedForeground = adaptive(light: 0x5E5E5E, dark: 0x9B9B9B)
+    static let mutedDim = adaptive(light: 0x666666, dark: 0x9B9B9B)
+    static let primary = adaptive(light: 0x202020, dark: 0xF2F2F2)
+    static let primaryForeground = adaptive(light: 0xF2F2F2, dark: 0x121212)
+    static let secondary = adaptive(light: 0xEEEEEE, dark: 0x262626)
+
+    /// Brand blue is reserved for primary claim actions and active accents.
+    static let brand = Color(hex: 0x467BF7)
+    static let brandHover = Color(hex: 0x628FF9)
+    static let brandForeground = Color(hex: 0x121212)
+    static let link = adaptive(light: 0x2D60CF, dark: 0x467BF7)
+
+    static let destructive = adaptive(light: 0xDC2626, dark: 0xEF4444)
+    static let warning = adaptive(light: 0xB45309, dark: 0xFBBF24)
+    static let success = adaptive(light: 0x15803D, dark: 0x4ADE80)
+
+    static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { traits in
+            traits.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light)
+        })
+    }
+}
+
+extension Color {
+    init(hex: UInt32, alpha: Double = 1.0) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0,
+            opacity: alpha
+        )
+    }
+}
+
+extension UIColor {
+    convenience init(hex: UInt32, alpha: CGFloat = 1.0) {
+        self.init(
+            red: CGFloat((hex >> 16) & 0xFF) / 255.0,
+            green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+            blue: CGFloat(hex & 0xFF) / 255.0,
+            alpha: alpha
+        )
+    }
+}
+
+// MARK: - Typography & View Modifiers
+
+struct EyebrowText: View {
+    let text: String
+    var color: Color = PaperTheme.mutedForeground
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .tracking(1.8)
+            .foregroundStyle(color)
+    }
+}
+
+struct PaperCardModifier: ViewModifier {
+    var padding: CGFloat = 18
+    var cornerRadius: CGFloat = 14
+    var background: Color = PaperTheme.card
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .background(background)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(PaperTheme.border, lineWidth: 1)
+            )
+    }
+}
+
+extension View {
+    func paperCard(
+        padding: CGFloat = 18,
+        cornerRadius: CGFloat = 14,
+        background: Color = PaperTheme.card
+    ) -> some View {
+        modifier(PaperCardModifier(padding: padding, cornerRadius: cornerRadius, background: background))
+    }
+}
+
+// MARK: - Button Styles
+
+struct BrandButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(PaperTheme.brandForeground)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 18)
+            .background(configuration.isPressed ? PaperTheme.brandHover : PaperTheme.brand)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .opacity(isEnabled ? 1.0 : 0.5)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+struct PrimaryPaperButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(PaperTheme.primaryForeground)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 18)
+            .background(PaperTheme.primary)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1.0) : 0.45)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
+            .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
+    }
+}
+
+struct OutlinePaperButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    var compact: Bool = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: compact ? 13 : 15, weight: .medium))
+            .foregroundStyle(PaperTheme.foreground)
+            .padding(.vertical, compact ? 8 : 12)
+            .padding(.horizontal, compact ? 12 : 16)
+            .background(configuration.isPressed ? PaperTheme.surfaceHover : PaperTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: compact ? 8 : 10, style: .continuous)
+                    .strokeBorder(PaperTheme.borderStrong, lineWidth: 1)
+            )
+            .opacity(isEnabled ? 1.0 : 0.45)
+    }
+}
+
+// MARK: - Badges
+
+struct PaperBadge: View {
+    enum Variant {
+        case outline, secondary, solid, warning, destructive, brand
+    }
+
+    let text: String
+    var variant: Variant = .secondary
+    var mono: Bool = false
+
+    var body: some View {
+        Text(text)
+            .font(mono ? .system(size: 11, weight: .medium, design: .monospaced) : .system(size: 11, weight: .medium))
+            .monospacedDigit()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .foregroundStyle(foregroundColor)
+            .background(backgroundColor)
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(borderColor, lineWidth: variant == .outline || variant == .warning ? 1 : 0)
+            )
+    }
+
+    private var foregroundColor: Color {
+        switch variant {
+        case .outline: PaperTheme.foreground
+        case .secondary: PaperTheme.foreground
+        case .solid: PaperTheme.primaryForeground
+        case .warning: PaperTheme.warning
+        case .destructive: .white
+        case .brand: PaperTheme.brandForeground
+        }
+    }
+
+    private var backgroundColor: Color {
+        switch variant {
+        case .outline: .clear
+        case .secondary: PaperTheme.secondary
+        case .solid: PaperTheme.primary
+        case .warning: PaperTheme.warning.opacity(0.12)
+        case .destructive: PaperTheme.destructive
+        case .brand: PaperTheme.brand
+        }
+    }
+
+    private var borderColor: Color {
+        switch variant {
+        case .outline: PaperTheme.borderStrong
+        case .warning: PaperTheme.warning.opacity(0.4)
+        default: .clear
+        }
+    }
+}
+
+// MARK: - Dot Grid Backdrop & Scalloped Receipt Edge
+
+struct DotGridBackground: View {
+    var spacing: CGFloat = 24
+    var dotRadius: CGFloat = 1.0
+
+    var body: some View {
+        Canvas { context, size in
+            let cols = Int(size.width / spacing) + 1
+            let rows = Int(size.height / spacing) + 1
+            for r in 0..<rows {
+                for c in 0..<cols {
+                    let pt = CGPoint(x: CGFloat(c) * spacing, y: CGFloat(r) * spacing)
+                    let rect = CGRect(
+                        x: pt.x - dotRadius,
+                        y: pt.y - dotRadius,
+                        width: dotRadius * 2,
+                        height: dotRadius * 2
+                    )
+                    context.fill(Path(ellipseIn: rect), with: .color(PaperTheme.border.opacity(0.75)))
+                }
+            }
+        }
+        .mask(
+            RadialGradient(
+                gradient: Gradient(colors: [.black, .black.opacity(0.4), .clear]),
+                center: .center,
+                startRadius: 20,
+                endRadius: 260
+            )
+        )
+        .allowsHitTesting(false)
+    }
+}
+
+/// Scalloped receipt tear-off bottom edge matching `.receipt-edge` in `globals.css`.
+struct ScallopedReceiptShape: Shape {
+    var cornerRadius: CGFloat = 14
+    var scallopRadius: CGFloat = 5
+    var scallopSpacing: CGFloat = 16
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY + cornerRadius))
+        path.addArc(
+            center: CGPoint(x: rect.minX + cornerRadius, y: rect.minY + cornerRadius),
+            radius: cornerRadius,
+            startAngle: .degrees(180),
+            endAngle: .degrees(270),
+            clockwise: false
+        )
+        path.addLine(to: CGPoint(x: rect.maxX - cornerRadius, y: rect.minY))
+        path.addArc(
+            center: CGPoint(x: rect.maxX - cornerRadius, y: rect.minY + cornerRadius),
+            radius: cornerRadius,
+            startAngle: .degrees(270),
+            endAngle: .degrees(0),
+            clockwise: false
+        )
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+
+        let count = max(1, Int(rect.width / scallopSpacing))
+        let step = rect.width / CGFloat(count)
+        for i in stride(from: count - 1, through: 0, by: -1) {
+            let rightX = rect.minX + CGFloat(i + 1) * step
+            let centerX = rect.minX + (CGFloat(i) + 0.5) * step
+            let leftX = rect.minX + CGFloat(i) * step
+            let r = min(scallopRadius, step * 0.35)
+            path.addLine(to: CGPoint(x: centerX + r, y: rect.maxY))
+            path.addArc(
+                center: CGPoint(x: centerX, y: rect.maxY),
+                radius: r,
+                startAngle: .degrees(0),
+                endAngle: .degrees(180),
+                clockwise: true
+            )
+            path.addLine(to: CGPoint(x: leftX, y: rect.maxY))
+            _ = rightX
+        }
+
+        path.closeSubpath()
+        return path
+    }
+}
