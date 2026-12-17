@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import UIKit
 
-struct ClerkUserProfile: Equatable, Sendable {
+struct ClerkUserProfile: Codable, Equatable, Sendable {
     let id: String
     let email: String?
     let emailVerified: Bool
@@ -63,6 +63,12 @@ enum ClerkOAuthProvider: String, CaseIterable {
 @Observable
 final class ClerkAuthService: NSObject {
     private static let clientTokenKey = "clerk_client_jwt"
+    private static let cachedSessionKey = "clerk_cached_session"
+
+    private struct CachedSession: Codable {
+        let sessionId: String
+        let user: ClerkUserProfile
+    }
 
     private(set) var authReady: Bool = false
     private(set) var user: ClerkUserProfile?
@@ -99,8 +105,12 @@ final class ClerkAuthService: NSObject {
         do {
             let json = try await request(method: "GET", path: "/v1/client")
             applyClientPayload(json)
+        } catch is URLError {
+            // Offline launch: fall back to the last signed-in user so offline My Codes remain accessible.
+            restoreCachedSession()
         } catch {
-            // Keep signed-out cleanly if stored token expired or was revoked
+            // Token expired or revoked by Clerk: clear session cleanly.
+            clearCachedSession()
             user = nil
             sessionId = nil
         }
@@ -304,6 +314,7 @@ final class ClerkAuthService: NSObject {
         pendingSignInId = nil
         pendingSignUpId = nil
         KeychainStorage.delete(forKey: Self.clientTokenKey)
+        clearCachedSession()
     }
 
     // MARK: - Internal Helpers
@@ -316,6 +327,7 @@ final class ClerkAuthService: NSObject {
     private func applyClientPayload(_ root: [String: Any]) {
         let clientObj = (root["response"] as? [String: Any]) ?? root
         guard let sessions = clientObj["sessions"] as? [[String: Any]], !sessions.isEmpty else {
+            clearCachedSession()
             user = nil
             sessionId = nil
             return
@@ -342,8 +354,7 @@ final class ClerkAuthService: NSObject {
         let verified = (verification?["status"] as? String) == "verified"
 
         let imageRaw = userObj["image_url"] as? String
-        self.sessionId = sid
-        self.user = ClerkUserProfile(
+        let profile = ClerkUserProfile(
             id: uid,
             email: emailStr,
             emailVerified: verified,
@@ -351,8 +362,34 @@ final class ClerkAuthService: NSObject {
             lastName: userObj["last_name"] as? String,
             imageURL: imageRaw.flatMap(URL.init(string:))
         )
+        self.sessionId = sid
+        self.user = profile
         self.cachedConvexJWT = nil
         self.cachedConvexJWTExpiry = nil
+        saveCachedSession(CachedSession(sessionId: sid, user: profile))
+    }
+
+    private func saveCachedSession(_ cached: CachedSession) {
+        if let data = try? JSONEncoder().encode(cached),
+           let str = String(data: data, encoding: .utf8) {
+            KeychainStorage.save(str, forKey: Self.cachedSessionKey)
+        }
+    }
+
+    private func restoreCachedSession() {
+        guard let raw = KeychainStorage.read(forKey: Self.cachedSessionKey),
+              let data = raw.data(using: .utf8),
+              let cached = try? JSONDecoder().decode(CachedSession.self, from: data) else {
+            user = nil
+            sessionId = nil
+            return
+        }
+        self.sessionId = cached.sessionId
+        self.user = cached.user
+    }
+
+    private func clearCachedSession() {
+        KeychainStorage.delete(forKey: Self.cachedSessionKey)
     }
 
     private func request(
