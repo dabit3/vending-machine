@@ -363,7 +363,7 @@ private fun CodeRow(row: JsonElement) {
         if (row.text("reservedFor").isNotBlank()) Text("Reserved for ${row.text("reservedFor")}")
         row.number("expiresAt")?.let { Text("Expires ${date(it)}") }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CopyButton("Copy", code)
+            CopyButton("Copy", code, sensitive = true)
             if (identity.isNotBlank()) Operation("Release code", secondary = true,
                 confirmation = "Take this code back from $identity and return it to the pool?") {
                 backend.mutate("codes:release", args("id" to row.text("_id"), "claimedBy" to identity))

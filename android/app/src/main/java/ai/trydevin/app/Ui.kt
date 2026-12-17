@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.PersistableBundle
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -203,14 +204,18 @@ internal fun terminalMessage(reason: String) = when (reason) {
 internal fun date(value: Double): String = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
     .withZone(ZoneId.systemDefault()).format(Instant.ofEpochMilli(value.toLong()))
 
-internal fun copy(context: Context, label: String, value: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(label, value))
+private fun copy(context: Context, label: String, value: String, sensitive: Boolean) {
+    val clip = ClipData.newPlainText(label, value)
+    if (sensitive) clip.description.extras = PersistableBundle().apply {
+        putBoolean("android.content.extra.IS_SENSITIVE", true)
+    }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
 }
 
 @Composable
-internal fun CopyButton(label: String, value: String) {
+internal fun CopyButton(label: String, value: String, sensitive: Boolean = false) {
     val context = LocalContext.current
-    OutlinedButton(onClick = { copy(context, label, value) }) { Text(label) }
+    OutlinedButton(onClick = { copy(context, label, value, sensitive) }) { Text(label) }
 }
 
 @Composable

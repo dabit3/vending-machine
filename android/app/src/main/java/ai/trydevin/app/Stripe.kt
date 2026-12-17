@@ -121,7 +121,7 @@ internal fun BatchDetails(batchId: String) {
         }
         val codes = batch.items("codes").map { it.text("code").ifBlank { it.asText() } }.filter(String::isNotBlank)
         if (codes.isNotEmpty()) {
-            CopyButton("Copy all codes", codes.joinToString("\n"))
+            CopyButton("Copy all codes", codes.joinToString("\n"), sensitive = true)
             ExportCsv("stripe-codes.csv", "Export codes", listOf(listOf("code")) + codes.map { listOf(it) })
         }
         if (batch.text("status") == "complete" && !batch.field("eventId").exists() && !batch.flag("expired")) AttachBatch(batchId)

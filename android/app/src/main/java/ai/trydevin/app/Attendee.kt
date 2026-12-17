@@ -494,7 +494,7 @@ internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emaile
             val months = terms.number("durationMonths")?.toInt() ?: 1
             if (months > 1) Text("Applies for $months months")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CopyButton("Copy code", value)
+                CopyButton("Copy code", value, sensitive = true)
                 ShareButton("Share code", value)
             }
             if (event.text("slug").isNotBlank()) {
