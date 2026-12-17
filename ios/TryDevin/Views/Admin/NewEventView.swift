@@ -12,7 +12,6 @@ struct NewEventView: View {
     @State private var eventEndDate: Date = Date()
     @State private var description: String = ""
     @State private var adminNote: String = ""
-    @State private var creditAmount: String = ""
     @State private var identity: EventIdentity = .email
     @State private var claimMode: ClaimMode = .one
     @State private var dynamic: Bool = false
@@ -57,7 +56,6 @@ struct NewEventView: View {
                     DatePicker("End date", selection: $eventEndDate, in: eventDate..., displayedComponents: .date)
                 }
 
-                TextField("Credit value (e.g. $500 or Pro)", text: $creditAmount)
                 TextField("Description (Markdown supported)", text: $description, axis: .vertical)
                     .lineLimit(3...6)
                 TextField("Internal admin note", text: $adminNote)
@@ -148,8 +146,6 @@ struct NewEventView: View {
         if !desc.isEmpty { args["description"] = .string(desc) }
         let note = adminNote.trimmingCharacters(in: .whitespacesAndNewlines)
         if !note.isEmpty { args["adminNote"] = .string(note) }
-        let credit = creditAmount.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !credit.isEmpty { args["creditAmount"] = .string(credit) }
         let contact = contactEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         if !contact.isEmpty { args["contactEmail"] = .string(contact) }
 
@@ -170,11 +166,16 @@ struct NewEventView: View {
         default: break
         }
 
+        struct CreateEventResponse: Decodable {
+            let id: String
+            let slug: String
+        }
+
         do {
-            let newId: String = try await appState.convex.mutation("events:create", args: args)
+            let created: CreateEventResponse = try await appState.convex.mutation("events:create", args: args)
             appState.showToast("Event created", kind: .success)
             dismiss()
-            appState.adminPath.append(AppRoute.adminManageEvent(id: newId))
+            appState.adminPath.append(AppRoute.adminManageEvent(id: created.id))
         } catch {
             errorMessage = error.localizedDescription
         }
