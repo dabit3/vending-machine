@@ -169,24 +169,46 @@ private struct NewStripeBatchSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name: String = ""
-    @State private var prefix: String = "DEVIN"
+    @State private var prefix: String = "DEVN"
     @State private var amountDollars: String = "500"
     @State private var quantity: String = "25"
     @State private var confirmLive: Bool = false
+    @State private var requestId: String = UUID().uuidString
     @State private var saving: Bool = false
     @State private var errorMessage: String?
+
+    private var parsedAmountDollars: Int? {
+        guard let v = Int(amountDollars.trimmingCharacters(in: .whitespacesAndNewlines)), v > 0 else { return nil }
+        return v
+    }
+
+    private var parsedQuantity: Int? {
+        guard let v = Int(quantity.trimmingCharacters(in: .whitespacesAndNewlines)), v > 0 else { return nil }
+        return v
+    }
+
+    private var isFormValid: Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && parsedAmountDollars != nil
+            && parsedQuantity != nil
+            && (!isLive || confirmLive)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Batch parameters") {
                     TextField("Batch name", text: $name)
-                    TextField("Code prefix", text: $prefix)
+                        .onChange(of: name) { _, _ in requestId = UUID().uuidString }
+                    TextField("Code prefix (1–4 letters)", text: $prefix)
                         .textInputAutocapitalization(.characters)
+                        .onChange(of: prefix) { _, _ in requestId = UUID().uuidString }
                     TextField("Amount (USD)", text: $amountDollars)
                         .keyboardType(.numberPad)
+                        .onChange(of: amountDollars) { _, _ in requestId = UUID().uuidString }
                     TextField("Quantity", text: $quantity)
                         .keyboardType(.numberPad)
+                        .onChange(of: quantity) { _, _ in requestId = UUID().uuidString }
                     if isLive {
                         Toggle("Confirm creating LIVE Stripe codes", isOn: $confirmLive)
                     }
@@ -207,25 +229,27 @@ private struct NewStripeBatchSheet: View {
                     Button("Create") {
                         Task { await create() }
                     }
-                    .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (isLive && !confirmLive))
+                    .disabled(saving || !isFormValid)
                 }
             }
         }
     }
 
     private func create() async {
+        guard let dollars = parsedAmountDollars, let qty = parsedQuantity else {
+            errorMessage = "Enter a valid USD amount and quantity."
+            return
+        }
         saving = true
         errorMessage = nil
         defer { saving = false }
-        let dollars = Int(amountDollars) ?? 500
-        let qty = Int(quantity) ?? 10
         var args: [String: JSONValue] = [
             "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
             "amountCents": .int(dollars * 100),
             "quantity": .int(qty),
             "expectedLive": .bool(isLive),
             "confirmLive": .bool(isLive ? confirmLive : false),
-            "requestId": .string(UUID().uuidString),
+            "requestId": .string(requestId),
         ]
         let trimmedPrefix = prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedPrefix.isEmpty {
