@@ -10,7 +10,6 @@ import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -50,7 +49,7 @@ internal fun safeLink(value: String): String? = runCatching {
 @Composable
 internal fun Markdown(value: String) {
     if (value.isBlank()) return
-    val color = MaterialTheme.colorScheme.primary
+    val color = MaterialTheme.colorScheme.tertiary
     val rendered = remember(value, color) {
         buildAnnotatedString {
             appendNode(parser.parse(value), TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline)))
@@ -71,9 +70,9 @@ private fun AnnotatedString.Builder.appendNode(node: Node, links: TextLinkStyles
         is org.commonmark.node.Text -> append(node.literal)
         is SoftLineBreak, is HardLineBreak -> append('\n')
         is HtmlBlock, is HtmlInline -> Unit
-        is Code -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(node.literal) }
-        is FencedCodeBlock -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(node.literal); append('\n') }
-        is IndentedCodeBlock -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(node.literal); append('\n') }
+        is Code -> withStyle(SpanStyle(fontFamily = CodeFont)) { append(node.literal) }
+        is FencedCodeBlock -> withStyle(SpanStyle(fontFamily = CodeFont)) { append(node.literal); append('\n') }
+        is IndentedCodeBlock -> withStyle(SpanStyle(fontFamily = CodeFont)) { append(node.literal); append('\n') }
         is StrongEmphasis -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { children() }
         is Emphasis -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { children() }
         is Link -> {

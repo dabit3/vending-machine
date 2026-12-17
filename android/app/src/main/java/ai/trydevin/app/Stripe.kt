@@ -3,9 +3,7 @@ package ai.trydevin.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
 import java.text.NumberFormat
 import java.util.Locale
@@ -27,7 +24,7 @@ internal fun CodeLibrary() {
     Heading("Code library", "Stripe promo codes")
     Text("Generate standalone blocks, track their status, and attach saved codes to events.")
     Button({ nav.open(Route(Screen.NewBatch)) }) { Text("Generate codes") }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         for ((id, label) in listOf("all" to "All", "available" to "Available", "assigned" to "Assigned", "attention" to "Needs attention")) {
             Choice(label, filter == id) { filter = id }
         }
@@ -42,7 +39,7 @@ internal fun EventBatches(id: String) {
     val nav = LocalNavigation.current
     var retry by remember { mutableStateOf(0) }
     val state by query("stripeBatches:list", args("eventId" to id), retry = retry)
-    Heading("Stripe code batches")
+    SectionTitle("Stripe code batches")
     Button({ nav.open(Route(Screen.NewBatch, id)) }) { Text("Generate event codes") }
     OutlinedButton({ nav.open(Route(Screen.CodeLibrary)) }) { Text("Browse saved batches") }
     QueryContent(state, { retry++ }) { rows ->

@@ -12,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
 
@@ -85,7 +84,7 @@ private fun Dispenser(event: JsonElement) {
             QrCode(url)
             val remaining = ((expiresAt - now) / 1_000).coerceAtLeast(0)
             Text("Expires in ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 ShareButton("Share claim link", url)
                 Operation("Revoke QR", secondary = true, confirmation = "Disable this one-time claim QR code?") {
                     backend.mutate("claims:revokeWalkUpToken", args("token" to token)).requireSuccess()

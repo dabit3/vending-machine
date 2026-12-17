@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.PersistableBundle
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -22,17 +25,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.Button as MaterialButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedButton as MaterialOutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,10 +44,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
@@ -57,50 +60,58 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-internal fun TryDevinTheme(dark: Boolean, content: @Composable () -> Unit) {
-    val colors = if (dark) darkColorScheme(
-        primary = Color(0xFF9DB7FF), onPrimary = Color(0xFF10244D),
-        primaryContainer = Color(0xFF23365C), onPrimaryContainer = Color(0xFFE1EAFF),
-        background = Color(0xFF161616), onBackground = Color(0xFFEDEDED),
-        surface = Color(0xFF1C1C1C), onSurface = Color(0xFFEDEDED),
-        surfaceVariant = Color(0xFF282828), onSurfaceVariant = Color(0xFFB9B9B9),
-        surfaceContainer = Color(0xFF232323),
-    ) else lightColorScheme(
-        primary = Color(0xFF2D60CF), onPrimary = Color.White,
-        primaryContainer = Color(0xFFE0E9FF), onPrimaryContainer = Color(0xFF142B5C),
-        background = Color(0xFFFAFAFA), onBackground = Color(0xFF202020),
-        surface = Color.White, onSurface = Color(0xFF202020),
-        surfaceVariant = Color(0xFFF1F1F1), onSurfaceVariant = Color(0xFF5E5E5E),
-        surfaceContainer = Color(0xFFF0F0F0),
-    )
-    MaterialTheme(colorScheme = colors, content = content)
-}
+internal fun Button(
+    onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) = MaterialButton(onClick, modifier.defaultMinSize(minHeight = 48.dp), enabled, shape = ControlShape,
+    contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm), content = content)
+
+@Composable
+internal fun OutlinedButton(
+    onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit,
+) = MaterialOutlinedButton(onClick, modifier.defaultMinSize(minHeight = 48.dp), enabled, shape = ControlShape,
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    border = BorderStroke(1.dp, if (enabled) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outlineVariant),
+    contentPadding = PaddingValues(horizontal = Space.lg, vertical = Space.sm), content = content)
+
+@Composable
+internal fun TextButton(onClick: () -> Unit, content: @Composable RowScope.() -> Unit) =
+    MaterialTextButton(onClick, Modifier.defaultMinSize(minHeight = 48.dp), shape = ControlShape,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.tertiary), content = content)
 
 @Composable
 internal fun Page(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            .imePadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.lg, vertical = Space.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+        Column(Modifier.widthIn(max = 640.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.lg), content = content)
     }
 }
 
 @Composable
 internal fun Heading(text: String, eyebrow: String? = null) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        eyebrow?.let { Text(it.uppercase(Locale.ROOT), style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary) }
-        Text(text, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        eyebrow?.let { Text(it.uppercase(Locale.ROOT), style = EyebrowStyle,
+            color = MaterialTheme.colorScheme.tertiary) }
+        Text(text, style = MaterialTheme.typography.headlineLarge)
     }
 }
 
 @Composable
+internal fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = Space.sm))
+}
+
+@Composable
 internal fun Panel(content: @Composable ColumnScope.() -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.large, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(Modifier.padding(Space.lg), verticalArrangement = Arrangement.spacedBy(Space.md), content = content)
     }
 }
 
@@ -115,7 +126,7 @@ internal fun Loading(message: String = "Loading…") {
 @Composable
 internal fun MessageBox(text: String, button: String? = null, onClick: () -> Unit = {}) {
     Panel {
-        Text(text)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (button != null) TextButton(onClick = onClick) { Text(button) }
     }
 }
@@ -132,13 +143,27 @@ internal fun SignInPrompt(text: String = "Sign in to continue.") {
 @Composable
 internal fun Field(label: String, value: String, onChange: (String) -> Unit, multiline: Boolean = false) {
     OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) },
-        singleLine = !multiline, minLines = if (multiline) 3 else 1)
+        shape = ControlShape, singleLine = !multiline, minLines = if (multiline) 3 else 1,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.tertiary,
+            focusedLabelColor = MaterialTheme.colorScheme.tertiary,
+            cursorColor = MaterialTheme.colorScheme.tertiary,
+            focusedContainerColor = MaterialTheme.colorScheme.surface,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+        ))
 }
 
 @Composable
 internal fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-    if (selected) Button(onClick, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(label) }
-    else OutlinedButton(onClick, contentPadding = PaddingValues(horizontal = 14.dp)) { Text(label) }
+    MaterialOutlinedButton(
+        onClick, Modifier.defaultMinSize(minHeight = 48.dp).semantics { this.selected = selected }, shape = ControlShape,
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        ),
+        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline),
+        contentPadding = PaddingValues(horizontal = Space.md, vertical = Space.sm),
+    ) { Text(label) }
 }
 
 @Composable

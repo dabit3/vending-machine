@@ -4,10 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -16,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
 import java.math.RoundingMode
@@ -35,8 +39,9 @@ internal fun FormState.Input(key: String, label: String, multiline: Boolean = fa
 
 @Composable
 internal fun Toggle(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, onChange)
+    Row(Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.md)) {
+        Checkbox(checked, onCheckedChange = null)
         Text(text)
     }
 }
@@ -66,15 +71,16 @@ internal fun EventForm(event: JsonElement?) {
     val stripeNeeded = !editing && listOf(first, second).take(blocks).any { it.source == "Generate" }
     val stripe by query("stripeBatches:configuration", enabled = stripeNeeded)
     if (!editing) Heading("New event", "Event administration")
+    SectionTitle("Event details")
     settings.Input("name", "Event name")
     settings.Input("slug", if (editing) "Event link slug" else "Event link slug (optional)")
     settings.Input("eventDate", "Start date (YYYY-MM-DD)")
     settings.Input("eventEndDate", "End date (YYYY-MM-DD)")
     settings.Input("description", "Description (Markdown)", true)
     settings.Input("adminNote", "Admin note (only visible to admins)", true)
-    Text("How attendees are identified", style = MaterialTheme.typography.titleMedium)
+    SectionTitle("Attendee eligibility")
     val x = settings["identity"] == "x"
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Choice("Email", !x) { settings["identity"] = "email" }
         Choice("X handle", x) { settings["identity"] = "x" }
     }
@@ -83,8 +89,8 @@ internal fun EventForm(event: JsonElement?) {
     settings.Input("contactEmail", "Organizer contact email")
     settings.Input("signInMessage", "Sign-in message (Markdown)", true)
     settings.Input("claimMessage", "Claim message (Markdown)", true)
-    Text("Redemption instructions", style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionTitle("Redemption instructions")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         TextButton({ settings["claimInstructions"] = presetInstructions("Pro") }) { Text("Devin Pro") }
         TextButton({ settings["claimInstructions"] = presetInstructions("Max") }) { Text("Devin Max") }
         TextButton({ settings["claimInstructions"] = "" }) { Text("Clear") }
@@ -96,8 +102,8 @@ internal fun EventForm(event: JsonElement?) {
             Field(if (x) "Attendee X handles" else "Attendee email addresses", participants, { participants = it }, true)
             ImportCsv(x, { identities -> participants = listOf(participants, identities.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") })
         }
-        Text("Event code blocks", style = MaterialTheme.typography.titleMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionTitle("Event code blocks")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             listOf("Add later", "One block", "Two blocks").forEachIndexed { index, title ->
                 Choice(title, blocks == index) { blocks = index }
             }
@@ -105,7 +111,7 @@ internal fun EventForm(event: JsonElement?) {
         listOf(first, second).take(blocks).forEachIndexed { index, draft ->
             key(index) { CodeBlockEditor(draft, index + 1, stripe) }
         }
-        if (blocks == 2) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (blocks == 2) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Choice("Pick one", settings["claimMode"] != "all") { settings["claimMode"] = "one" }
             Choice("Claim both", settings["claimMode"] == "all") { settings["claimMode"] = "all" }
         }
@@ -174,7 +180,7 @@ private fun CodeBlockEditor(draft: CodeBlockDraft, index: Int, configuration: Qu
     Panel {
         Text("Code block $index", style = MaterialTheme.typography.titleMedium)
         draft.fields.Input("name", "Block name")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             listOf("Paste", "Saved batch", "Generate").forEach { source ->
                 Choice(source, draft.source == source) { draft.source = source }
             }

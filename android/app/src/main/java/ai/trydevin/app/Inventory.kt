@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 
@@ -49,11 +47,11 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
     var retry by remember { mutableStateOf(0) }
     val summary by query("emails:summary", base, retry = retry)
     var tab by rememberSaveable { mutableStateOf("Attendees") }
-    Heading(if (dynamic) "Claimants" else "Attendee list")
+    SectionTitle(if (dynamic) "Claimants" else "Attendee list")
     QueryContent(summary, { retry++ }) { stats ->
         Text("${stats.count("total")} attendees · ${stats.count("claimed")} claimed · ${stats.count("unclaimed")} unclaimed")
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         listOf("Attendees", "Flagged", "Cooldowns", "Blacklist hits").forEach { label ->
             Choice(label, tab == label) { tab = label }
         }
@@ -111,7 +109,7 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
                 }
                 Field("Search attendees", search, { search = it })
                 OutlinedButton({ applied = search.trim() }) { Text("Search") }
-                if (!dynamic) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!dynamic) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     listOf("all", "claimed", "unclaimed").forEach {
                         Choice(it.replaceFirstChar(Char::uppercase), filter == it) { filter = it }
                     }
@@ -141,7 +139,7 @@ private fun AttendeeRow(eventId: String, row: JsonElement) {
         if (row.text("name").isNotBlank()) Text(row.text("name"))
         Text(if (row.flag("blocked")) "Blocked" else if (row.flag("claimed")) "Claimed" else "Unclaimed")
         row.items("claimedCodes").forEach { Text(it.asText()) }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (row.flag("claimed")) Operation("Allow reclaim", secondary = true,
                 confirmation = "Reset this attendee’s claim so they can claim again?") {
                 backend.mutate("claims:allowReclaim", args("eventId" to eventId, "email" to email))
@@ -196,7 +194,7 @@ private fun FlaggedEntries(id: String) {
                     if (matches.isNotBlank()) Text("Also listed at $matches")
                     val hidden = row.count("otherMatchCount")
                     if (hidden > 0) Text("Matched $hidden other events")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                         Operation("Approve") { backend.mutate("emails:approveFlagged", args("id" to row.text("_id"))) }
                         Operation("Reject", secondary = true, confirmation = "Reject ${row.text("email")}?") {
                             backend.mutate("emails:rejectFlagged", args("id" to row.text("_id")))
@@ -213,7 +211,7 @@ private fun FlaggedEntries(id: String) {
 private fun Cooldowns(id: String) {
     val backend = LocalBackend.current
     var waivedOnly by rememberSaveable { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Choice("On cooldown", !waivedOnly) { waivedOnly = false }
         Choice("Waived", waivedOnly) { waivedOnly = true }
     }
@@ -260,14 +258,14 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
     var newBlock by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
-    Heading("Codes")
+    SectionTitle("Codes")
     QueryContent(stats, { retry++ }) { summary ->
         Text("${summary.count("total")} total · ${summary.count("claimed")} claimed · ${summary.count("dispensable")} available")
         if (summary.count("stripeClaimed") > 0) Text("${summary.count("stripeRedeemed")} Stripe codes redeemed")
         val types = summary.items("blockTypes").map { it.asText() }
         val filter = selected?.takeIf { it in types }
         val chosen = codeUploadType(types, filter)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Choice("All codes", !newBlock && filter == null) { selected = null; newBlock = false }
             for (type in types) Choice(type.ifBlank { "Default block" }, !newBlock && filter == type) { selected = type; newBlock = false }
             if (types.size < 2) Choice("New block", newBlock) { newBlock = true }
@@ -338,7 +336,7 @@ private fun EditBlock(event: JsonElement, type: String, stats: JsonElement?, glo
         Operation("Rename block", rename.isNotBlank() && rename.trim() != type, secondary = true) {
             backend.mutate("codes:renameType", args("eventId" to event.text("_id"), "from" to type.ifBlank { null }, "to" to rename.trim()))
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (global) {
                 Operation(if (archived) "Reopen block" else "Archive block", secondary = true,
                     confirmation = "Change availability for this block? This may update linked Stripe codes.") {
@@ -368,7 +366,7 @@ private fun CodeRow(row: JsonElement) {
         if (identity.isNotBlank()) Text("Claimed by $identity")
         if (row.text("reservedFor").isNotBlank()) Text("Reserved for ${row.text("reservedFor")}")
         row.number("expiresAt")?.let { Text("Expires ${date(it)}") }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             CopyButton("Copy", code, sensitive = true)
             if (identity.isNotBlank()) Operation("Release code", secondary = true,
                 confirmation = "Take this code back from $identity and return it to the pool?") {

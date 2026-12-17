@@ -36,6 +36,8 @@ adb shell am start -a android.intent.action.VIEW -d https://trydevin.ai/get-star
 
 ## Parity checklist
 
+Android's shared Compose theme lives in `Design.kt` and `Ui.kt`. Mirror the web's paper palette, blue accents and corner radii from `app/globals.css` there. Android bundles IBM Plex Mono from the web and uses Inter as an open-license substitute for General Sans; Fontshare permits embedding General Sans but not redistribution of the raw font through a public source repository. Font licenses are in `app/src/main/res/raw/`.
+
 When a web route, public backend contract, branding, or claim rule changes, review this table, update both native apps in the same change or linked follow-ups, and run the applicable attendee and admin smoke tests against a test deployment. This checklist is not automated enforcement.
 
 | Web routes | Android surface to review |

@@ -3,11 +3,8 @@ package ai.trydevin.app
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -15,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
 
 @Composable
@@ -64,16 +60,16 @@ private fun Dashboard(global: Boolean) {
     var archived by rememberSaveable { mutableStateOf(false) }
     var limit by rememberSaveable { mutableStateOf(10) }
     Heading("Control room", "Event administration")
-    if (global) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (global) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Button({ nav.open(Route(Screen.NewEvent)) }) { Text("New event") }
         OutlinedButton({ nav.open(Route(Screen.CodeLibrary)) }) { Text("Code library") }
         OutlinedButton({ nav.open(Route(Screen.Admins)) }) { Text("System admins") }
         OutlinedButton({ nav.open(Route(Screen.Blacklist)) }) { Text("Blacklist") }
     }
     AttendeeHistory()
-    Heading("Events")
+    SectionTitle("Events")
     Field("Search events", search, { search = it; limit = 10 })
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         Choice("Active", !archived) { archived = false; limit = 10 }
         Choice("Archived", archived) { archived = true; limit = 10 }
     }
@@ -97,6 +93,7 @@ private fun Dashboard(global: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DashboardGroup(events: List<JsonElement>, retry: Int) {
     val nav = LocalNavigation.current
@@ -116,9 +113,11 @@ private fun DashboardGroup(events: List<JsonElement>, retry: Int) {
                     Text("${status.count("pendingRequests")} pending · ${status.count("flaggedCount")} flagged")
                     if (status.count("stripeClaimedCodes") > 0) Text("${status.count("stripeRedeemedCodes")} redeemed in Stripe")
                 }
-                Button({ nav.open(Route(Screen.EditEvent, id)) }) { Text("Manage") }
-                Operation(if (event.flag("favorite")) "Unstar" else "Star event", secondary = true) {
-                    backend.mutate("favorites:set", args("eventId" to id, "favorite" to !event.flag("favorite")))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                    Button({ nav.open(Route(Screen.EditEvent, id)) }) { Text("Manage") }
+                    Operation(if (event.flag("favorite")) "Unstar" else "Star event", secondary = true) {
+                        backend.mutate("favorites:set", args("eventId" to id, "favorite" to !event.flag("favorite")))
+                    }
                 }
             }
         }
@@ -176,12 +175,12 @@ private fun EditEvent(id: String, global: Boolean) {
             EventDates(event)
             if (event.field("unpublishedAt").exists()) Text("Unpublished")
             if (event.field("archivedAt").exists()) Text("Archived")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 OutlinedButton({ nav.open(Route(Screen.Event, slug)) }) { Text("Claim page") }
                 OutlinedButton({ nav.open(Route(Screen.EventQr, slug)) }) { Text("Event QR") }
                 OutlinedButton({ nav.open(Route(Screen.WalkUpAdmin, slug)) }) { Text("Walk-up") }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 (listOf("Overview", "Details", "Attendees", "Codes", "Organizers") + if (global) listOf("Stripe") else emptyList())
                     .forEach { label -> Choice(label, tab == label) { tab = label } }
             }

@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,13 +23,16 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
@@ -54,7 +59,9 @@ import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
 import com.clerk.api.session.Session
 import com.clerk.api.ui.ClerkColors
+import com.clerk.api.ui.ClerkDesign
 import com.clerk.api.ui.ClerkTheme
+import com.clerk.api.ui.ClerkTypography
 import com.clerk.ui.auth.AuthView
 import com.clerk.ui.userprofile.UserProfileView
 import com.journeyapps.barcodescanner.ScanContract
@@ -194,7 +201,8 @@ private fun TryDevinApp(
     }
     val offline = remember(context) { OfflineCodes(context) }
     val colors = MaterialTheme.colorScheme
-    val clerkTheme = remember(colors) {
+    val type = MaterialTheme.typography
+    val clerkTheme = remember(colors, type) {
         ClerkTheme(colors = ClerkColors(
             primary = colors.primary,
             background = colors.background,
@@ -206,9 +214,21 @@ private fun TryDevinApp(
             inputForeground = colors.onSurface,
             neutral = colors.outlineVariant,
             border = colors.outline,
-            ring = colors.primary,
+            ring = colors.tertiary,
             muted = colors.surfaceVariant,
-        ))
+        ), typography = ClerkTypography(
+            displaySmall = type.displaySmall,
+            headlineLarge = type.headlineLarge,
+            headlineMedium = type.headlineMedium,
+            headlineSmall = type.headlineSmall,
+            titleMedium = type.titleMedium,
+            titleSmall = type.titleSmall,
+            bodyLarge = type.bodyLarge,
+            bodyMedium = type.bodyMedium,
+            bodySmall = type.bodySmall,
+            labelMedium = type.labelMedium,
+            labelSmall = type.labelSmall,
+        ), design = ClerkDesign(borderRadius = 10.dp))
     }
     var menu by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -228,65 +248,81 @@ private fun TryDevinApp(
         LocalSignedIn provides (sessionId != null), LocalSessionId provides sessionId, LocalReceipts provides receipts) {
         val access by query("admins:accessLevel", enabled = connection != null)
         val admin = access.value.flag("hasEventAccess")
+        val navColors = NavigationBarItemDefaults.colors(
+            indicatorColor = colors.primaryContainer,
+            selectedIconColor = colors.onPrimaryContainer,
+            selectedTextColor = colors.onSurface,
+            unselectedIconColor = colors.onSurfaceVariant,
+            unselectedTextColor = colors.onSurfaceVariant,
+        )
         Scaffold(
+            containerColor = colors.background,
             topBar = {
-                TopAppBar(
-                    title = { Text(route.screen.title, maxLines = 1) },
-                    navigationIcon = {
-                        if (stack.size > 1) IconButton(onClick = ::back) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Go back")
-                        } else {
-                            Image(painterResource(if (dark) R.drawable.devin_white else R.drawable.devin_black),
-                                contentDescription = null, modifier = Modifier.padding(start = 16.dp).size(34.dp))
-                        }
-                    },
-                    actions = {
-                        IconButton(onClick = { menu = true }) {
-                            Icon(Icons.Outlined.AccountCircle, "Profile menu")
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (sessionId != null) {
-                                user?.primaryEmailAddress?.emailAddress?.let { email ->
-                                    DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
-                                }
-                                DropdownMenuItem(text = { Text("Manage account") }, onClick = {
-                                    menu = false
-                                    open(Route(Screen.Profile))
-                                })
-                            } else DropdownMenuItem(text = { Text("Sign in or create an account") }, onClick = {
-                                menu = false
-                                open(Route(Screen.SignIn))
-                            })
-                            DropdownMenuItem(text = { Text(if (dark) "Light theme" else "Dark theme") }, onClick = {
-                                menu = false
-                                setDark(!dark)
-                            })
-                            if (sessionId != null) DropdownMenuItem(text = { Text("Sign out") }, onClick = {
-                                menu = false
-                                scope.launch {
-                                    when (Clerk.auth.signOut()) {
-                                        is ClerkResult.Success -> { offline.clear(); receipts.receipts.clear(); root(Screen.Home) }
-                                        is ClerkResult.Failure -> notice = "Couldn’t sign out. Please try again."
+                androidx.compose.foundation.layout.Column {
+                    TopAppBar(
+                        title = { Text(route.screen.title, style = type.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background),
+                        expandedHeight = 60.dp,
+                        navigationIcon = {
+                            if (stack.size > 1) IconButton(onClick = ::back) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Go back")
+                            } else {
+                                Image(painterResource(if (dark) R.drawable.devin_white else R.drawable.devin_black),
+                                    contentDescription = null, modifier = Modifier.padding(start = Space.lg).size(28.dp))
+                            }
+                        },
+                        actions = {
+                            IconButton(onClick = { menu = true }) {
+                                Icon(Icons.Outlined.AccountCircle, "Profile menu")
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (sessionId != null) {
+                                    user?.primaryEmailAddress?.emailAddress?.let { email ->
+                                        DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
                                     }
-                                }
-                            })
-                        }
-                    },
-                )
+                                    DropdownMenuItem(text = { Text("Manage account") }, onClick = {
+                                        menu = false
+                                        open(Route(Screen.Profile))
+                                    })
+                                } else DropdownMenuItem(text = { Text("Sign in or create an account") }, onClick = {
+                                    menu = false
+                                    open(Route(Screen.SignIn))
+                                })
+                                DropdownMenuItem(text = { Text(if (dark) "Light theme" else "Dark theme") }, onClick = {
+                                    menu = false
+                                    setDark(!dark)
+                                })
+                                if (sessionId != null) DropdownMenuItem(text = { Text("Sign out") }, onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        when (Clerk.auth.signOut()) {
+                                            is ClerkResult.Success -> { offline.clear(); receipts.receipts.clear(); root(Screen.Home) }
+                                            is ClerkResult.Failure -> notice = "Couldn’t sign out. Please try again."
+                                        }
+                                    }
+                                })
+                            }
+                        },
+                    )
+                    HorizontalDivider(color = colors.outlineVariant)
+                }
             },
             bottomBar = {
-                if (route.screen !in setOf(Screen.SignIn, Screen.Profile)) NavigationBar {
-                    NavigationBarItem(route.screen == Screen.Home, { root(Screen.Home) },
-                        { Icon(Icons.Outlined.Home, null) }, label = { Text("Home") })
-                    NavigationBarItem(route.screen == Screen.MyCodes, { root(Screen.MyCodes) },
-                        { Icon(Icons.Outlined.ConfirmationNumber, null) }, label = { Text("My codes") })
-                    NavigationBarItem(false, nav.scan, { Icon(Icons.Outlined.QrCodeScanner, null) }, label = { Text("Scan QR") })
-                    if (admin) NavigationBarItem(route.screen in adminScreens, { root(Screen.Admin) },
-                        { Icon(Icons.Outlined.Settings, null) }, label = { Text("Control room") })
+                if (route.screen !in setOf(Screen.SignIn, Screen.Profile)) androidx.compose.foundation.layout.Column {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp) {
+                        NavigationBarItem(route.screen == Screen.Home, { root(Screen.Home) },
+                            { Icon(Icons.Outlined.Home, null) }, label = { Text("Home") }, colors = navColors)
+                        NavigationBarItem(route.screen == Screen.MyCodes, { root(Screen.MyCodes) },
+                            { Icon(Icons.Outlined.ConfirmationNumber, null) }, label = { Text("My codes") }, colors = navColors)
+                        NavigationBarItem(false, nav.scan, { Icon(Icons.Outlined.QrCodeScanner, null) }, label = { Text("Scan QR") }, colors = navColors)
+                        if (admin) NavigationBarItem(route.screen in adminScreens, { root(Screen.Admin) },
+                            { Icon(Icons.Outlined.Settings, null) }, label = { Text("Control room") }, colors = navColors)
+                    }
                 }
             },
         ) { padding ->
-            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(padding)) {
+            androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 notice?.let { MessageBox(it, "Dismiss") { notice = null } }
                 authError?.let { MessageBox(it, "Retry") { retry++ } }
                 key(route) {

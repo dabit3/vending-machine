@@ -1,12 +1,30 @@
 package ai.trydevin.app
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
+    @Test
+    fun designPaletteKeepsTextLegibleInBothThemes() {
+        fun contrast(first: Color, second: Color): Float {
+            val values = listOf(first.luminance(), second.luminance()).sorted()
+            return (values[1] + 0.05f) / (values[0] + 0.05f)
+        }
+        for (dark in listOf(false, true)) {
+            val colors = tryDevinColors(dark)
+            assertTrue(contrast(colors.onPrimary, colors.primary) >= 4.5f)
+            assertTrue(contrast(colors.onSurfaceVariant, colors.surface) >= 4.5f)
+            assertTrue(contrast(colors.tertiary, colors.background) >= 4.5f)
+            assertTrue(contrast(colors.tertiary, colors.surface) >= 4.5f)
+        }
+    }
+
     @Test
     fun soldOutPreviewUsesConfiguredBlocksOrAnUnnamedFallback() {
         val options = Json.parseToJsonElement("""[{"codeType":"Pro"},{"codeType":"Max"}]""").items()

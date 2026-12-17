@@ -8,11 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
@@ -64,7 +61,7 @@ private fun Home() {
         Heading("Try Devin", "Event credit distribution")
         Text(if (signedIn) "Welcome back. You’re eligible for the events listed here." else "Sign in to claim your credits.",
             style = MaterialTheme.typography.bodyLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             if (signedIn) Button({ nav.root(Screen.MyCodes) }) { Text("My codes") }
             else {
                 Button({ nav.open(Route(Screen.SignIn)) }) { Text("Sign in") }
@@ -77,7 +74,7 @@ private fun Home() {
             Text("Open the link from your organizer or scan their QR code.")
             Field("Event link or slug", link, { link = it; invalid = false })
             if (invalid) Text("Enter a Try Devin event link or slug.", color = MaterialTheme.colorScheme.error)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 Button(onClick = {
                     val raw = link.trim()
                     val route = tryDevinRoute(raw) ?: raw.takeIf(::validSlug)?.let { Route(Screen.Event, it) }
@@ -89,25 +86,25 @@ private fun Home() {
         if (signedIn) {
             QueryContent(starred, { retry++ }) { rows ->
                 if (rows.items().isNotEmpty()) {
-                    Heading("Starred events")
+                    SectionTitle("Starred events")
                     rows.items().forEach { row -> EventCard(row, row.flag("manages"), true) }
                 }
             }
             QueryContent(managed, { retry++ }) { rows ->
                 if (rows.items().isNotEmpty()) {
-                    Heading("Recent managed events")
+                    SectionTitle("Recent managed events")
                     rows.items().forEach { row ->
                         EventCard(row, true, starred.value.items().any { it.text("_id") == row.text("_id") })
                     }
                 }
             }
-            Heading("Your events")
+            SectionTitle("Your events")
             QueryContent(events, { retry++ }) { rows ->
                 if (rows.items().isEmpty()) Text("Not seeing your event? Contact the event organizer.")
                 rows.items().forEach { EventCard(it, false, it.flag("favorite")) }
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             TextButton({ nav.open(Route(Screen.Privacy)) }) { Text("Privacy") }
             TextButton({ nav.open(Route(Screen.Terms)) }) { Text("Terms") }
         }
@@ -124,7 +121,7 @@ private fun EventCard(row: JsonElement, managed: Boolean, starred: Boolean) {
         EventDates(row)
         Markdown(row.text("description"))
         if (row.flag("claimed")) Text("Claimed", style = MaterialTheme.typography.labelMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
             Button({
                 nav.open(if (managed) Route(Screen.EditEvent, row.text("_id")) else Route(Screen.Event, row.text("slug")))
             }) { Text(if (managed) "Manage" else "View event") }
@@ -140,7 +137,7 @@ internal fun EventDates(event: JsonElement) {
     val start = event.text("eventDate")
     val end = event.text("eventEndDate")
     if (start.isNotBlank()) Text(if (end.isNotBlank() && end != start) "$start – $end" else start,
-        style = MaterialTheme.typography.labelLarge)
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -189,7 +186,7 @@ private fun ClaimEvent(slug: String) {
             Markdown(event.text("description"))
             if (event.flag("viewerIsAdmin")) Panel {
                 Text(if (event.flag("unpublished")) "This event is unpublished — only admins can see this page" else "You’re an admin for this event")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                     OutlinedButton({ nav.open(Route(Screen.EditEvent, event.text("_id"))) }) { Text("Manage") }
                     Choice("Attendee preview", preview) {
                         preview = !preview
@@ -341,7 +338,7 @@ private fun ClaimEvent(slug: String) {
             }
             val contact = event.text("contactEmail")
             if (contact.isNotBlank()) Markdown("[Contact the organizer](mailto:$contact)")
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 TextButton({ nav.open(Route(Screen.EventQr, slug)) }) { Text("Show event QR") }
                 ShareButton("Share event", "$WEB_URL/$slug")
             }
@@ -375,7 +372,7 @@ private fun ClaimInstructionsDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 Text(description)
                 Text("Steps to redeem", style = MaterialTheme.typography.titleSmall)
                 CopyButton("Copy instructions", resolved)
@@ -390,7 +387,7 @@ private fun ClaimInstructionsDialog(
 @Composable
 internal fun BlockChoices(event: JsonElement, types: List<String>, selected: String?, title: String = "Choose a code block", onSelect: (String) -> Unit) {
     Text(title, style = MaterialTheme.typography.titleMedium)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         types.forEach { type ->
             val value = event.field("codeTypeValues").text(blockKey(type)).ifBlank { event.text("creditAmount") }
             Choice(listOf(type.ifBlank { "Default" }, value).filter { it.isNotBlank() }.joinToString(" · "),
@@ -487,7 +484,7 @@ private fun TokenReceipt(receipt: JsonElement) {
 @Composable
 internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emailedTo: String = "") {
     if (codes.isEmpty()) return
-    Heading(if (codes.size == 1) "Your code" else "Your codes")
+    SectionTitle(if (codes.size == 1) "Your code" else "Your codes")
     for (code in codes) {
         val value = code.text("code")
         val terms = code.field("terms")
@@ -497,11 +494,11 @@ internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emaile
             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium)
             val credit = code.text("creditAmount").ifBlank { event.text("creditAmount") }
             if (credit.isNotBlank()) Text(credit)
-            Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineSmall)
+            Text(value, fontFamily = CodeFont, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.headlineSmall)
             code.number("expiresAt")?.let { Text("Expires ${date(it)}") }
             code.number("claimedAt")?.let { Text("Claimed ${date(it)}") }
             receiptTerms(terms)?.let { Text(it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
                 CopyButton("Copy code", value, sensitive = true)
                 ShareButton("Share code", value)
             }
