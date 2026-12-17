@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Try Devin</string>
+    <style name="Theme.TryDevin" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#FAFAFA</item>
+    </style>
+</resources>

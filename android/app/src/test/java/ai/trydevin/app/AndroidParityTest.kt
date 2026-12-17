@@ -1,0 +1,33 @@
+package ai.trydevin.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class AndroidParityTest {
+    @Test
+    fun routesWebClaimsAndAdminLinks() {
+        assertEquals(Route(Screen.Event, "demo-day"), tryDevinRoute("https://trydevin.ai/demo-day"))
+        assertEquals(Route(Screen.EventQr, "demo-day"), tryDevinRoute("https://trydevin.ai/demo-day/qr"))
+        assertEquals(Route(Screen.WalkUpClaim, "token"), tryDevinRoute("https://trydevin.ai/claim/token"))
+        assertEquals(Route(Screen.Pickup, "token"), tryDevinRoute("https://trydevin.ai/pickup/token"))
+        assertEquals(Route(Screen.WalkUpAdmin, "id:abc"), tryDevinRoute("https://trydevin.ai/admin/events/abc/walkup"))
+        assertEquals(Route(Screen.NewBatch), tryDevinRoute("https://trydevin.ai/admin/codes/new"))
+    }
+
+    @Test
+    fun rejectsForeignLinksAndUnsafeMarkdownUrls() {
+        assertNull(tryDevinRoute("https://trydevin.ai.example.org/demo-day"))
+        assertNull(tryDevinRoute("http://trydevin.ai/demo-day"))
+        assertNull(safeLink("javascript:alert(1)"))
+        assertEquals("https://trydevin.ai", safeLink("https://trydevin.ai"))
+    }
+
+    @Test
+    fun importsQuotedCsvAndNeutralizesExportedFormulas() {
+        val rows = csvRows("name,email\r\n\"Doe, Jane\",Jane@example.org")
+        assertEquals(listOf("Doe, Jane", "Jane@example.org"), rows.last())
+        assertEquals(listOf("jane@example.org"), extractImport(rows, xHandles = false, codes = false))
+        assertEquals("\"'=1+1\"", csvText(listOf(listOf("=1+1"))))
+    }
+}
