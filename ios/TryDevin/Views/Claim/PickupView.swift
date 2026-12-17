@@ -85,7 +85,7 @@ struct PickupView: View {
         }
         do {
             let res: PickupRedeemResult = try await appState.convex.mutation(
-                "claims:redeemPickupToken",
+                "claims:redeemPickup",
                 args: ["token": .string(token)]
             )
             if let data = res.receiptData {

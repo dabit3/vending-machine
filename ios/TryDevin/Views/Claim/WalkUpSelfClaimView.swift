@@ -134,7 +134,7 @@ struct WalkUpSelfClaimView: View {
         loading = true
         defer { loading = false }
         info = try? await appState.convex.query(
-            "claims:walkUpTokenInfo",
+            "claims:getWalkUpToken",
             args: ["token": .string(token)]
         )
     }
