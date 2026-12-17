@@ -189,6 +189,8 @@ struct PaperBadge: View {
         Text(text)
             .font(mono ? .system(size: 11, weight: .semibold, design: .monospaced) : .system(size: 11, weight: .semibold))
             .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .foregroundStyle(foregroundColor)

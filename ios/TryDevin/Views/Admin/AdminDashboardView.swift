@@ -50,8 +50,10 @@ struct AdminDashboardView: View {
                 Button {
                     appState.showProfileSheet = true
                 } label: {
-                    Image(systemName: "person.circle")
+                    Image(systemName: appState.auth.user == nil ? "person.circle" : "person.crop.circle.fill")
+                        .foregroundStyle(PaperTheme.foreground)
                 }
+                .accessibilityLabel("Account and theme")
             }
         }
         .task {
@@ -310,26 +312,30 @@ struct AdminDashboardView: View {
 
             if let st {
                 HStack(spacing: 8) {
-                    let stock = TryDevinFormatters.stockStatus(totalCodes: st.totalCodes, remainingCodes: st.remainingCodes)
-                    PaperBadge(
-                        text: "\(st.remainingCodes)/\(st.totalCodes) left",
-                        variant: stock == .empty ? .destructive : (stock == .low ? .warning : .secondary)
-                    )
-                    if st.pendingRequests > 0 {
-                        PaperBadge(text: "\(st.pendingRequests) req", variant: .brand)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            let stock = TryDevinFormatters.stockStatus(totalCodes: st.totalCodes, remainingCodes: st.remainingCodes)
+                            PaperBadge(
+                                text: "\(st.remainingCodes)/\(st.totalCodes) left",
+                                variant: stock == .empty ? .destructive : (stock == .low ? .warning : .secondary)
+                            )
+                            if st.pendingRequests > 0 {
+                                PaperBadge(text: "\(st.pendingRequests) req", variant: .brand)
+                            }
+                            if st.flaggedCount > 0 {
+                                PaperBadge(text: "\(st.flaggedCount) flagged", variant: .warning)
+                            }
+                            if st.stripeClaimedCodes > 0 {
+                                PaperBadge(text: "\(st.stripeRedeemedCodes)/\(st.stripeClaimedCodes) redeemed", variant: .outline)
+                            }
+                        }
                     }
-                    if st.flaggedCount > 0 {
-                        PaperBadge(text: "\(st.flaggedCount) flagged", variant: .warning)
-                    }
-                    if st.stripeClaimedCodes > 0 {
-                        PaperBadge(text: "\(st.stripeRedeemedCodes)/\(st.stripeClaimedCodes) redeemed", variant: .outline)
-                    }
-                    Spacer()
                     NavigationLink(value: AppRoute.walkUpAdmin(slug: ev.slug)) {
                         Image(systemName: "person.badge.plus")
                             .font(.caption)
                             .foregroundStyle(PaperTheme.mutedForeground)
                     }
+                    .fixedSize()
                 }
             }
         }

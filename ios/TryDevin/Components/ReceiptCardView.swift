@@ -138,12 +138,12 @@ struct ReceiptCardView: View {
 
             HStack(spacing: 10) {
                 Text(item.code)
-                    .font(.system(size: 19, weight: .semibold, design: .monospaced))
-                    .tracking(0.6)
+                    .font(.system(size: 17, weight: .semibold, design: .monospaced))
+                    .tracking(0.3)
                     .foregroundStyle(PaperTheme.foreground)
                     .textSelection(.enabled)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.65)
+                    .minimumScaleFactor(0.45)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button {
