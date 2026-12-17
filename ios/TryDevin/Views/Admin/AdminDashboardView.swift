@@ -382,11 +382,20 @@ struct AdminDashboardView: View {
         defer { syncingAll = false }
         do {
             let ids = events.map { JSONValue.string($0.id) }
-            let res: SyncAllRedemptionsResult = try await appState.convex.mutation(
-                "codes:syncAllStripeRedemptions",
-                args: ["eventIds": .array(ids)]
-            )
-            appState.showToast("Syncing \(res.stripeCodes) codes across \(res.eventsStarted) events", kind: .success)
+            var totalCodes = 0
+            var totalEvents = 0
+            let chunkSize = 25
+            for start in stride(from: 0, to: ids.count, by: chunkSize) {
+                let end = min(start + chunkSize, ids.count)
+                let slice = Array(ids[start..<end])
+                let res: SyncAllRedemptionsResult = try await appState.convex.mutation(
+                    "codes:syncAllStripeRedemptions",
+                    args: ["eventIds": .array(slice)]
+                )
+                totalCodes += res.stripeCodes
+                totalEvents += res.eventsStarted
+            }
+            appState.showToast("Syncing \(totalCodes) codes across \(totalEvents) events", kind: .success)
             await loadDashboard()
         } catch {
             appState.showToast(error.localizedDescription, kind: .error)
