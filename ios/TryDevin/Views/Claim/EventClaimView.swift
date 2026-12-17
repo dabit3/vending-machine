@@ -589,16 +589,16 @@ struct EventClaimView: View {
                 return
             }
 
-            var eligArgs: [String: JSONValue] = ["eventId": .string(fetched.id)]
+            var eligArgs: [String: JSONValue] = ["slug": .string(slug)]
             if preview { eligArgs["preview"] = .bool(true) }
 
-            let elig: EligibilityResult = try await appState.convex.query("claims:checkEligibility", args: eligArgs)
+            let elig: EligibilityResult = try await appState.convex.query("claims:eligibility", args: eligArgs)
             eligibility = elig
 
             if elig.reason == "not_listed" {
                 waitlistStatus = try? await appState.convex.query(
-                    "waitlist:myStatus",
-                    args: ["eventId": .string(fetched.id)]
+                    "waitlist:myRequest",
+                    args: ["slug": .string(slug)]
                 )
             }
         } catch {
@@ -610,8 +610,8 @@ struct EventClaimView: View {
     private func markInstructionsViewed(event: EventBySlug) async {
         instructionsAck = true
         try? await appState.convex.mutationVoid(
-            "events:markInstructionsViewed",
-            args: ["eventId": .string(event.id)]
+            "claims:markInstructionsRead",
+            args: ["slug": .string(event.slug)]
         )
     }
 
@@ -636,13 +636,16 @@ struct EventClaimView: View {
         errorMessage = nil
         defer { busy = false }
 
-        var args: [String: JSONValue] = ["eventId": .string(event.id)]
+        var args: [String: JSONValue] = ["slug": .string(event.slug)]
         if let type = selectedCodeType, event.claimMode == .one, !type.isEmpty {
             args["codeType"] = .string(type)
         }
         let trimmedName = dynamicName.trimmingCharacters(in: .whitespacesAndNewlines)
         if event.dynamic && !trimmedName.isEmpty {
             args["name"] = .string(trimmedName)
+        }
+        if instructionsAck {
+            args["instructionsRead"] = .bool(true)
         }
 
         do {
@@ -666,14 +669,14 @@ struct EventClaimView: View {
         defer { busy = false }
 
         var args: [String: JSONValue] = [
-            "eventId": .string(event.id),
+            "slug": .string(event.slug),
             "email": .string(domainEmail.trimmingCharacters(in: .whitespacesAndNewlines)),
         ]
         if let type = selectedCodeType, event.claimMode == .one, !type.isEmpty {
             args["codeType"] = .string(type)
         }
         do {
-            let res: DomainClaimMutationResult = try await appState.convex.mutation("claims:claimForDomainEmail", args: args)
+            let res: DomainClaimMutationResult = try await appState.convex.mutation("claims:claimByDomainEmail", args: args)
             if res.ok {
                 domainEmailSentTo = res.email ?? domainEmail
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
@@ -690,7 +693,7 @@ struct EventClaimView: View {
         errorMessage = nil
         defer { busy = false }
 
-        var args: [String: JSONValue] = ["eventId": .string(event.id)]
+        var args: [String: JSONValue] = ["slug": .string(event.slug)]
         let trimmedNote = waitlistNote.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmedNote.isEmpty {
             args["note"] = .string(trimmedNote)
