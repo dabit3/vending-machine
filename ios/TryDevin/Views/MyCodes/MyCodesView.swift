@@ -245,6 +245,17 @@ struct MyCodesView: View {
         loading = true
         defer { loading = false }
 
+        // Require a valid Clerk-issued Convex token before querying so an offline
+        // cached session never fetches an anonymous empty list and overwrites saved codes.
+        guard await appState.auth.getConvexToken() != nil else {
+            if let snapshot = appState.offlineStore.load(forUserId: userId) {
+                codes = snapshot.codes
+                showingOfflineCopy = true
+                offlineSavedAt = snapshot.savedAt
+            }
+            return
+        }
+
         do {
             let fetched: [MyCodeItem]? = try await appState.convex.query("codes:mine")
             let list = fetched ?? []
