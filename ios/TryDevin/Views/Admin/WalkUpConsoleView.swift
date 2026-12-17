@@ -49,21 +49,22 @@ struct WalkUpConsoleView: View {
                     if event.claimMode == .one && event.codeTypes.count > 1 {
                         VStack(alignment: .leading, spacing: 8) {
                             EyebrowText(text: "Code block")
-                            Picker("Code block", selection: $selectedCodeType) {
-                                ForEach(event.codeTypes, id: \.self) { type in
-                                    Text(type).tag(Optional(type))
-                                }
-                            }
-                            .pickerStyle(.segmented)
+                            PaperTabStrip(
+                                options: event.codeTypes,
+                                selection: Binding(
+                                    get: { selectedCodeType ?? event.codeTypes.first ?? "" },
+                                    set: { selectedCodeType = $0 }
+                                ),
+                                label: { $0 }
+                            )
                         }
                     }
 
-                    Picker("Walk-up mode", selection: $mode) {
-                        ForEach(Mode.allCases, id: \.self) { m in
-                            Text(m.rawValue).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    PaperSegmentedControl(
+                        options: Mode.allCases,
+                        selection: $mode,
+                        label: \.rawValue
+                    )
 
                     if mode == .qr {
                         qrSelfClaimSection(event)
@@ -83,7 +84,9 @@ struct WalkUpConsoleView: View {
                         .paperCard()
                 }
             }
-            .padding(20)
+            .padding(.horizontal, PaperLayout.screenPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
         .background(PaperTheme.background)
         .navigationTitle("Walk-up")
