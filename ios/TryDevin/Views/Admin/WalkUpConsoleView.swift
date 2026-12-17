@@ -238,6 +238,12 @@ struct WalkUpConsoleView: View {
         busy = true
         errorMessage = nil
         defer { busy = false }
+        if let previous = activeToken, tokenStatus?.status != "claimed" {
+            try? await appState.convex.mutationVoid(
+                "claims:revokeWalkUpToken",
+                args: ["token": .string(previous)]
+            )
+        }
         var args: [String: JSONValue] = ["eventId": .string(event.id)]
         if let type = selectedCodeType, event.claimMode == .one {
             args["codeType"] = .string(type)
