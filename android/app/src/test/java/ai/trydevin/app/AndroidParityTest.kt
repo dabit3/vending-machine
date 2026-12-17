@@ -8,6 +8,14 @@ import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
     @Test
+    fun soldOutPreviewUsesConfiguredBlocksOrAnUnnamedFallback() {
+        val options = Json.parseToJsonElement("""[{"codeType":"Pro"},{"codeType":"Max"}]""").items()
+        assertEquals(listOf("Pro", "Max"), previewBlockTypes(emptyList(), options))
+        assertEquals(listOf("Pro", "Max"), previewBlockTypes(listOf("Pro"), options))
+        assertEquals(listOf(""), previewBlockTypes(emptyList(), emptyList()))
+    }
+
+    @Test
     fun requiresExplicitUploadDestinationWhenAllCodesListsMultipleBlocks() {
         val types = listOf("Pro", "Max")
         assertNull(codeUploadType(types, null))

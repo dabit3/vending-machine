@@ -209,7 +209,8 @@ private fun ClaimEvent(slug: String) {
             } else if (result.flag("ok") && result.text("email").isNotBlank()) {
                 MessageBox("Check your inbox. Your code was sent to ${result.text("email")}.")
             }
-            val types = event.items("codeTypes").map { it.asText() }
+            val liveTypes = event.items("codeTypes").map { it.asText() }
+            val types = if (preview) previewBlockTypes(liveTypes, access.items("previewCodes")) else liveTypes
             val all = event.text("claimMode") == "all"
             val getsAll = all && types.size > 1
             val claimedTypes = claims.map { it.text("codeType") }
@@ -349,6 +350,10 @@ private fun ClaimEvent(slug: String) {
 }
 
 internal enum class ClaimInstructionAction { ReadBeforeChoosing, DispenseAndRead, Dispense }
+
+internal fun previewBlockTypes(liveTypes: List<String>, previewCodes: List<JsonElement>): List<String> =
+    previewCodes.map { it.text("codeType") }.filter(String::isNotBlank)
+        .ifEmpty { liveTypes.ifEmpty { listOf("") } }
 
 internal fun claimInstructionAction(instructions: String, read: Boolean, mustChoose: Boolean): ClaimInstructionAction =
     when {
