@@ -278,8 +278,10 @@ struct PaperSegmentedControl<Option: Hashable>: View {
                         x: 0,
                         y: 1
                     )
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(4)
@@ -301,7 +303,7 @@ struct PaperTabStrip<Option: Hashable>: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 2) {
                 ForEach(options, id: \.self) { option in
                     let isSelected = selection == option
                     Button {
@@ -314,7 +316,7 @@ struct PaperTabStrip<Option: Hashable>: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(isSelected ? PaperTheme.foreground : PaperTheme.mutedForeground)
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 10)
                             .padding(.vertical, 8)
                             .background(isSelected ? PaperTheme.card : .clear)
                             .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
@@ -328,8 +330,10 @@ struct PaperTabStrip<Option: Hashable>: View {
                                 x: 0,
                                 y: 1
                             )
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
             .padding(4)
