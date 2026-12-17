@@ -40,7 +40,7 @@ internal fun Paged(name: String, params: Args, empty: String, content: @Composab
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AttendeeInventory(event: JsonElement) {
+internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
     val backend = LocalBackend.current
     val id = event.text("_id")
     val base = args("eventId" to id)
@@ -98,7 +98,7 @@ internal fun AttendeeInventory(event: JsonElement) {
                         } while (result.flag("hasMore") && cursor != null)
                         notice = "Removed $removed unclaimed attendees."
                     }
-                    Operation("Remove all attendees", secondary = true,
+                    if (global) Operation("Remove all attendees", secondary = true,
                         confirmation = "Remove the attendee list? Previously claimed codes remain claimed.") {
                         var removed = 0
                         do {

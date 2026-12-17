@@ -187,7 +187,7 @@ private fun EditEvent(id: String, global: Boolean) {
             }
             when (tab) {
                 "Details" -> EventForm(event)
-                "Attendees" -> AttendeeInventory(event)
+                "Attendees" -> AttendeeInventory(event, global)
                 "Codes" -> CodeInventory(event, global)
                 "Organizers" -> AdminDirectory(id)
                 "Stripe" -> if (global) EventBatches(id)
