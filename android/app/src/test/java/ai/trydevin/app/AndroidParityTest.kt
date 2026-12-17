@@ -41,6 +41,13 @@ class AndroidParityTest {
     }
 
     @Test
+    fun prefersCodesOverCodeInstructionsTab() {
+        val instructions = "Code Instructions" to "sheet1.xml"
+        val codes = "Codes" to "sheet2.xml"
+        assertEquals(listOf(codes), selectCodeWorksheets(listOf(instructions, codes)))
+    }
+
+    @Test
     fun gatesChoicesButCombinesFirstClaimAndInstructionsWithoutAChoice() {
         val instructions = "Enter the code at checkout."
         assertEquals(ClaimInstructionAction.ReadBeforeChoosing, claimInstructionAction(instructions, read = false, mustChoose = true))

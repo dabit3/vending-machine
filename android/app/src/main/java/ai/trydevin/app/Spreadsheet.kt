@@ -221,7 +221,8 @@ private fun excelSheets(input: InputStream, firstOnly: Boolean): List<List<List<
 }
 
 internal fun selectCodeWorksheets(worksheets: List<Pair<String, String>>): List<Pair<String, String>> =
-    listOfNotNull(worksheets.firstOrNull { it.first.contains("code", ignoreCase = true) } ?: worksheets.firstOrNull())
+    listOfNotNull(worksheets.firstOrNull { Regex("\\bcodes?$", RegexOption.IGNORE_CASE).containsMatchIn(it.first.trim()) }
+        ?: worksheets.firstOrNull())
 
 private fun excelRows(bytes: ByteArray, shared: List<String>): List<List<String>> {
     val rows = mutableListOf<List<String>>()
