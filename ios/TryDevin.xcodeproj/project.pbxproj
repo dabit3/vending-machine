@@ -408,6 +408,9 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TRYDEVIN_APP_URL = "https://trydevin.ai";
+				TRYDEVIN_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsudHJ5ZGV2aW4uYWkk";
+				TRYDEVIN_CONVEX_URL = "https://intent-minnow-579.convex.cloud";
 			};
 			name = Debug;
 		};
@@ -431,6 +434,9 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				TRYDEVIN_APP_URL = "https://trydevin.ai";
+				TRYDEVIN_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsudHJ5ZGV2aW4uYWkk";
+				TRYDEVIN_CONVEX_URL = "https://intent-minnow-579.convex.cloud";
 			};
 			name = Release;
 		};

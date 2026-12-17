@@ -153,21 +153,18 @@ struct FlaggedEmailItem: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let email: String
     let matchedEvents: [MatchedEvent]?
+    let otherMatchCount: Int?
+    let claimCount: Int?
 
     struct MatchedEvent: Codable, Identifiable, Equatable, Sendable {
         let id: String
         let name: String
         let eventDate: String?
-
-        enum CodingKeys: String, CodingKey {
-            case id = "_id"
-            case name, eventDate
-        }
     }
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case email, matchedEvents
+        case email, matchedEvents, otherMatchCount, claimCount
     }
 }
 

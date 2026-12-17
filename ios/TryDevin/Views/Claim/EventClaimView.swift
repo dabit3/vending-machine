@@ -32,7 +32,27 @@ struct EventClaimView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.top, 60)
-                } else if notFound || event == nil {
+                } else if notFound {
+                    notFoundView
+                } else if event == nil, let errorMessage {
+                    VStack(spacing: 12) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundStyle(PaperTheme.destructive)
+                        Text("Could not load event")
+                            .font(.title3.weight(.semibold))
+                        Text(errorMessage)
+                            .font(.footnote)
+                            .foregroundStyle(PaperTheme.mutedForeground)
+                            .multilineTextAlignment(.center)
+                        Button("Try again") {
+                            Task { await loadAll() }
+                        }
+                        .buttonStyle(OutlinePaperButtonStyle(compact: true))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+                } else if event == nil {
                     notFoundView
                 } else if let event {
                     eventHeader(event)

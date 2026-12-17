@@ -36,11 +36,11 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Try Devin uses the camera to scan event and pickup QR codes.</string>
 	<key>TRYDEVIN_CONVEX_URL</key>
-	<string>https://intent-minnow-579.convex.cloud</string>
+	<string>$(TRYDEVIN_CONVEX_URL)</string>
 	<key>TRYDEVIN_CLERK_PUBLISHABLE_KEY</key>
-	<string>pk_live_Y2xlcmsudHJ5ZGV2aW4uYWkk</string>
+	<string>$(TRYDEVIN_CLERK_PUBLISHABLE_KEY)</string>
 	<key>TRYDEVIN_APP_URL</key>
-	<string>https://trydevin.ai</string>
+	<string>$(TRYDEVIN_APP_URL)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

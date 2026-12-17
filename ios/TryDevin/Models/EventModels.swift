@@ -96,9 +96,11 @@ struct EventBySlug: Codable, Identifiable, Equatable, Sendable {
     let claimMessage: String?
     let contactEmail: String?
     let viewerIsAdmin: Bool
-    let unpublished: Bool
+    private let unpublishedFlag: Bool?
     let soldOut: Bool
     let codeTypes: [String]
+
+    var unpublished: Bool { unpublishedFlag ?? false }
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
@@ -107,7 +109,8 @@ struct EventBySlug: Codable, Identifiable, Equatable, Sendable {
         case claimInstructions, creditAmount, codeTypeValues, codeTypeTerms
         case dynamic, domainRestricted, allowedDomains, claimMode, identity
         case signInMessage, claimMessage, contactEmail, viewerIsAdmin
-        case unpublished, soldOut, codeTypes
+        case unpublishedFlag = "unpublished"
+        case soldOut, codeTypes
     }
 }
 

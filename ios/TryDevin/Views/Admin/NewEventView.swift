@@ -174,7 +174,9 @@ struct NewEventView: View {
         do {
             let created: CreateEventResponse = try await appState.convex.mutation("events:create", args: args)
             appState.showToast("Event created", kind: .success)
-            dismiss()
+            if !appState.adminPath.isEmpty {
+                appState.adminPath.removeLast()
+            }
             appState.adminPath.append(AppRoute.adminManageEvent(id: created.id))
         } catch {
             errorMessage = error.localizedDescription

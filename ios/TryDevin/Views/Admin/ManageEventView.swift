@@ -33,6 +33,7 @@ struct ManageEventView: View {
     @State private var addCodesInput: String = ""
     @State private var addCodesType: String = ""
     @State private var addOrganizerEmail: String = ""
+    @State private var showEditEvent: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var busy: Bool = false
 
@@ -84,6 +85,14 @@ struct ManageEventView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+        .sheet(isPresented: $showEditEvent) {
+            if let event {
+                EditEventSheet(event: event) {
+                    Task { await loadAll() }
+                }
+                .preferredColorScheme(appState.themePreference.colorScheme)
+            }
+        }
         .task { await loadAll() }
     }
 
@@ -110,6 +119,12 @@ struct ManageEventView: View {
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button {
+                        showEditEvent = true
+                    } label: {
+                        actionPill("Edit", icon: "pencil")
+                    }
+                    .buttonStyle(.plain)
                     NavigationLink(value: AppRoute.eventClaim(slug: event.slug, preview: true)) {
                         actionPill("Preview claim", icon: "eye")
                     }
@@ -524,22 +539,30 @@ struct ManageEventView: View {
 
     private func togglePublish(_ ev: ManagedEventDetail) async {
         let shouldPublish = ev.unpublishedAt != nil
-        try? await appState.convex.mutationVoid(
-            "events:setPublished",
-            args: ["id": .string(ev.id), "published": .bool(shouldPublish)]
-        )
-        appState.showToast(shouldPublish ? "Event published" : "Event unpublished", kind: .success)
-        await loadAll()
+        do {
+            try await appState.convex.mutationVoid(
+                "events:setPublished",
+                args: ["id": .string(ev.id), "published": .bool(shouldPublish)]
+            )
+            appState.showToast(shouldPublish ? "Event published" : "Event unpublished", kind: .success)
+            await loadAll()
+        } catch {
+            appState.showToast(error.localizedDescription, kind: .error)
+        }
     }
 
     private func toggleArchive(_ ev: ManagedEventDetail) async {
         let shouldArchive = ev.archivedAt == nil
-        try? await appState.convex.mutationVoid(
-            "events:setArchived",
-            args: ["id": .string(ev.id), "archived": .bool(shouldArchive)]
-        )
-        appState.showToast(shouldArchive ? "Event archived" : "Event unarchived", kind: .info)
-        await loadAll()
+        do {
+            try await appState.convex.mutationVoid(
+                "events:setArchived",
+                args: ["id": .string(ev.id), "archived": .bool(shouldArchive)]
+            )
+            appState.showToast(shouldArchive ? "Event archived" : "Event unarchived", kind: .info)
+            await loadAll()
+        } catch {
+            appState.showToast(error.localizedDescription, kind: .error)
+        }
     }
 
     private func deleteEvent() async {
@@ -620,19 +643,159 @@ struct ManageEventView: View {
     }
 
     private func decideRequest(_ id: String, approve: Bool) async {
-        try? await appState.convex.mutationVoid(
-            approve ? "waitlist:approve" : "waitlist:deny",
-            args: ["requestId": .string(id)]
-        )
-        appState.showToast(approve ? "Request approved" : "Request denied", kind: .info)
-        await loadAll()
+        do {
+            try await appState.convex.mutationVoid(
+                approve ? "waitlist:approve" : "waitlist:deny",
+                args: ["requestId": .string(id)]
+            )
+            appState.showToast(approve ? "Request approved" : "Request denied", kind: .info)
+            await loadAll()
+        } catch {
+            appState.showToast(error.localizedDescription, kind: .error)
+        }
     }
 
     private func decideFlagged(_ id: String, approve: Bool) async {
-        try? await appState.convex.mutationVoid(
-            approve ? "emails:approveFlagged" : "emails:rejectFlagged",
-            args: ["id": .string(id)]
-        )
-        await loadAll()
+        do {
+            try await appState.convex.mutationVoid(
+                approve ? "emails:approveFlagged" : "emails:rejectFlagged",
+                args: ["id": .string(id)]
+            )
+            appState.showToast(approve ? "Participant approved" : "Participant rejected", kind: .info)
+            await loadAll()
+        } catch {
+            appState.showToast(error.localizedDescription, kind: .error)
+        }
+    }
+}
+
+private struct EditEventSheet: View {
+    let event: ManagedEventDetail
+    let onSaved: () -> Void
+
+    @Environment(AppState.self) private var appState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var name: String
+    @State private var slug: String
+    @State private var description: String
+    @State private var adminNote: String
+    @State private var contactEmail: String
+    @State private var dynamic: Bool
+    @State private var allowedDomainsText: String
+    @State private var claimInstructions: String
+    @State private var saving: Bool = false
+    @State private var errorMessage: String?
+
+    init(event: ManagedEventDetail, onSaved: @escaping () -> Void) {
+        self.event = event
+        self.onSaved = onSaved
+        _name = State(initialValue: event.name)
+        _slug = State(initialValue: event.slug)
+        _description = State(initialValue: event.description ?? "")
+        _adminNote = State(initialValue: event.adminNote ?? "")
+        _contactEmail = State(initialValue: event.contactEmail ?? "")
+        _dynamic = State(initialValue: event.dynamic ?? false)
+        _allowedDomainsText = State(initialValue: (event.allowedDomains ?? []).joined(separator: ", "))
+        _claimInstructions = State(initialValue: event.claimInstructions ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Event details") {
+                    TextField("Event name", text: $name)
+                    HStack {
+                        Text("/")
+                            .foregroundStyle(PaperTheme.mutedDim)
+                        TextField("event-slug", text: $slug)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    TextField("Description (Markdown)", text: $description, axis: .vertical)
+                        .lineLimit(3...6)
+                    TextField("Internal admin note", text: $adminNote)
+                    TextField("Contact email", text: $contactEmail)
+                        .keyboardType(.emailAddress)
+                        .textInputAutocapitalization(.never)
+                }
+
+                Section("Eligibility") {
+                    Toggle("Dynamic (anyone can self-claim)", isOn: $dynamic)
+                    if event.identity == .email {
+                        TextField("Allowed domains (comma-separated)", text: $allowedDomainsText)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                }
+
+                Section("Claim instructions") {
+                    TextField("Markdown instructions", text: $claimInstructions, axis: .vertical)
+                        .lineLimit(3...6)
+                }
+
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .foregroundStyle(PaperTheme.destructive)
+                            .font(.footnote)
+                    }
+                }
+            }
+            .navigationTitle("Edit Event")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task { await save() }
+                    }
+                    .disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || slug.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save() async {
+        saving = true
+        errorMessage = nil
+        defer { saving = false }
+
+        var args: [String: JSONValue] = [
+            "id": .string(event.id),
+            "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "slug": .string(TryDevinFormatters.slugify(slug)),
+            "dynamic": .bool(dynamic),
+        ]
+        if let date = event.eventDate { args["eventDate"] = .string(date) }
+        if let endDate = event.eventEndDate { args["eventEndDate"] = .string(endDate) }
+
+        let desc = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !desc.isEmpty { args["description"] = .string(desc) }
+        let note = adminNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !note.isEmpty { args["adminNote"] = .string(note) }
+        let contact = contactEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !contact.isEmpty { args["contactEmail"] = .string(contact) }
+        let instructions = claimInstructions.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !instructions.isEmpty { args["claimInstructions"] = .string(instructions) }
+
+        if event.identity == .email {
+            let domains = allowedDomainsText
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .filter { !$0.isEmpty }
+            args["allowedDomains"] = .array(domains.map { .string($0) })
+        }
+
+        do {
+            try await appState.convex.mutationVoid("events:update", args: args)
+            appState.showToast("Event updated", kind: .success)
+            onSaved()
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
