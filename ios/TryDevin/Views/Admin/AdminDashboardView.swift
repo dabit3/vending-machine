@@ -381,7 +381,11 @@ struct AdminDashboardView: View {
         syncingAll = true
         defer { syncingAll = false }
         do {
-            let res: SyncAllRedemptionsResult = try await appState.convex.mutation("codes:syncAllStripeRedemptions")
+            let ids = events.map { JSONValue.string($0.id) }
+            let res: SyncAllRedemptionsResult = try await appState.convex.mutation(
+                "codes:syncAllStripeRedemptions",
+                args: ["eventIds": .array(ids)]
+            )
             appState.showToast("Syncing \(res.stripeCodes) codes across \(res.eventsStarted) events", kind: .success)
             await loadDashboard()
         } catch {
