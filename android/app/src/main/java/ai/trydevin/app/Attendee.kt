@@ -493,8 +493,7 @@ internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emaile
             Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.headlineSmall)
             code.number("expiresAt")?.let { Text("Expires ${date(it)}") }
             code.number("claimedAt")?.let { Text("Claimed ${date(it)}") }
-            val months = terms.number("durationMonths")?.toInt() ?: 1
-            if (months > 1) Text("Applies for $months months")
+            receiptTerms(terms)?.let { Text(it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CopyButton("Copy code", value, sensitive = true)
                 ShareButton("Share code", value)
@@ -509,6 +508,17 @@ internal fun Receipt(codes: List<JsonElement>, instructions: String = "", emaile
     if (instructions.isNotBlank()) Panel {
         Text("Redemption instructions", style = MaterialTheme.typography.titleMedium)
         Markdown(resolveInstructions(instructions))
+    }
+}
+
+internal fun receiptTerms(terms: JsonElement?): String? {
+    val months = terms.number("months")?.toInt() ?: 1
+    val redemptions = terms.number("redemptions")?.toInt() ?: 1
+    return when {
+        months > 1 && redemptions > 1 -> "Redeemable $redemptions times, each for $months months"
+        months > 1 -> "Applies for $months months"
+        redemptions > 1 -> "Redeemable $redemptions times"
+        else -> null
     }
 }
 

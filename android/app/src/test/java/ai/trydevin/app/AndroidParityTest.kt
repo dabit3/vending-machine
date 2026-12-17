@@ -8,6 +8,13 @@ import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
     @Test
+    fun readsReceiptTermsFromTheConvexResponse() {
+        assertEquals("Redeemable 2 times, each for 3 months", receiptTerms(Json.parseToJsonElement("""{"redemptions":2,"months":3}""")))
+        assertEquals("Applies for 3 months", receiptTerms(Json.parseToJsonElement("""{"redemptions":1,"months":3}""")))
+        assertNull(receiptTerms(null))
+    }
+
+    @Test
     fun rejectsNonAsciiStripePrefixBeforeUppercasing() {
         val draft = StripeDraft()
         val config = Json.parseToJsonElement("""{"configured":true}""")
