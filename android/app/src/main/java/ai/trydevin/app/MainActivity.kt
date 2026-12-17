@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import androidx.compose.material3.MaterialTheme
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
@@ -60,10 +61,13 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dev.convex.android.ConvexClient
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 
 internal data class Navigation(
@@ -76,10 +80,17 @@ internal data class Navigation(
 internal val LocalNavigation = compositionLocalOf<Navigation> { error("Missing navigation") }
 internal val LocalSignedIn = compositionLocalOf { false }
 internal val LocalSessionId = compositionLocalOf<String?> { null }
-internal val LocalReceipts = compositionLocalOf<MutableMap<String, JsonElement>> { error("Missing receipts") }
+internal val LocalReceipts = compositionLocalOf<ReceiptState> { error("Missing receipts") }
 
 class ReceiptState : ViewModel() {
     val receipts = mutableStateMapOf<String, JsonElement>()
+    private val pickupLock = Mutex()
+
+    suspend fun redeemPickup(token: String, redeem: suspend () -> JsonElement) = viewModelScope.async {
+        pickupLock.withLock {
+            receipts[token] ?: redeem().also { receipts[token] = it }
+        }
+    }.await()
 }
 
 class MainActivity : ComponentActivity() {
@@ -91,7 +102,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receiveLink(intent)
         if (!Clerk.isInitialized.value) Clerk.initialize(applicationContext, BuildConfig.CLERK_PUBLISHABLE_KEY)
         val preferences = getSharedPreferences("appearance", MODE_PRIVATE)
-        val receipts = ViewModelProvider(this)[ReceiptState::class.java].receipts
+        val receipts = ViewModelProvider(this)[ReceiptState::class.java]
         setContent {
             var dark by rememberSaveable { mutableStateOf(preferences.getBoolean("dark", false)) }
             SideEffect {
@@ -125,7 +136,7 @@ class MainActivity : ComponentActivity() {
 private fun TryDevinApp(
     publicClient: ConvexClient,
     links: MutableStateFlow<Pair<Int, Route>?>,
-    receipts: MutableMap<String, JsonElement>,
+    receipts: ReceiptState,
     dark: Boolean,
     setDark: (Boolean) -> Unit,
 ) {
@@ -254,7 +265,7 @@ private fun TryDevinApp(
                                 menu = false
                                 scope.launch {
                                     when (Clerk.auth.signOut()) {
-                                        is ClerkResult.Success -> { offline.clear(); receipts.clear(); root(Screen.Home) }
+                                        is ClerkResult.Success -> { offline.clear(); receipts.receipts.clear(); root(Screen.Home) }
                                         is ClerkResult.Failure -> notice = "Couldn’t sign out. Please try again."
                                     }
                                 }

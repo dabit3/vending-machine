@@ -416,7 +416,7 @@ private fun EventQr(slug: String) {
 @Composable
 private fun WalkUpClaim(token: String) {
     val backend = LocalBackend.current
-    val receipts = LocalReceipts.current
+    val receipts = LocalReceipts.current.receipts
     val receipt = receipts[token]
     var retry by remember { mutableStateOf(0) }
     val state by query("claims:getWalkUpToken", args("token" to token), enabled = receipt == null, retry = retry)
@@ -441,14 +441,16 @@ private fun WalkUpClaim(token: String) {
 private fun Pickup(token: String) {
     val backend = LocalBackend.current
     val receipts = LocalReceipts.current
-    val receipt = receipts[token]
+    val receipt = receipts.receipts[token]
     var retry by remember { mutableStateOf(0) }
     var problem by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(token, retry) {
-        if (receipts[token] == null) {
+        if (receipts.receipts[token] == null) {
             problem = null
             try {
-                receipts[token] = backend.mutate("claims:redeemPickup", args("token" to token))
+                receipts.redeemPickup(token) {
+                    backend.mutate("claims:redeemPickup", args("token" to token))
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
