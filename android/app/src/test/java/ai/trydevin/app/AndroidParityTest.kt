@@ -22,6 +22,8 @@ class AndroidParityTest {
             assertTrue(contrast(colors.onSurfaceVariant, colors.surface) >= 4.5f)
             assertTrue(contrast(colors.onSurfaceVariant, colors.surfaceContainer) >= 4.5f)
             assertTrue(contrast(colors.onSurface, colors.surfaceContainerHigh) >= 4.5f)
+            assertTrue(contrast(colors.onSurfaceVariant, colors.surfaceVariant) >= 4.5f)
+            assertTrue(contrast(colors.onPrimaryContainer, colors.primaryContainer) >= 4.5f)
             assertTrue(contrast(colors.tertiary, colors.background) >= 4.5f)
             assertTrue(contrast(colors.tertiary, colors.surface) >= 4.5f)
         }

@@ -80,9 +80,8 @@ internal fun EventForm(event: JsonElement?) {
     settings.Input("adminNote", "Admin note (only visible to admins)", true)
     SectionTitle("Attendee eligibility")
     val x = settings["identity"] == "x"
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-        Choice("Email", !x) { settings["identity"] = "email" }
-        Choice("X handle", x) { settings["identity"] = "x" }
+    Segments(listOf(false, true), x, { if (it) "X handle" else "Email" }) {
+        settings["identity"] = if (it) "x" else "email"
     }
     Toggle("Dynamic event (let attendees enroll themselves)", dynamic) { dynamic = it }
     if (!x) settings.Input("allowedDomains", "Allowed company email domains")
@@ -103,17 +102,14 @@ internal fun EventForm(event: JsonElement?) {
             ImportCsv(x, { identities -> participants = listOf(participants, identities.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") })
         }
         SectionTitle("Event code blocks")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            listOf("Add later", "One block", "Two blocks").forEachIndexed { index, title ->
-                Choice(title, blocks == index) { blocks = index }
-            }
-        }
+        val blockCounts = listOf("Add later", "One block", "Two blocks")
+        Segments(blockCounts.indices.toList(), blocks, blockCounts::get) { blocks = it }
         listOf(first, second).take(blocks).forEachIndexed { index, draft ->
             key(index) { CodeBlockEditor(draft, index + 1, stripe) }
         }
-        if (blocks == 2) FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
-            Choice("Pick one", settings["claimMode"] != "all") { settings["claimMode"] = "one" }
-            Choice("Claim both", settings["claimMode"] == "all") { settings["claimMode"] = "all" }
+        if (blocks == 2) Segments(listOf("one", "all"), settings["claimMode"].ifBlank { "one" },
+            { if (it == "all") "Claim both" else "Pick one" }) {
+            settings["claimMode"] = it
         }
     }
     val valid = settings["name"].isNotBlank() && (!editing || settings["slug"].isNotBlank())
