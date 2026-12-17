@@ -58,13 +58,15 @@ struct GetStartedView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     EyebrowText(text: "After you claim")
                     Text("Get started with Devin")
-                        .font(.largeTitle.weight(.semibold))
-                        .tracking(-0.6)
+                        .font(.system(size: 32, weight: .bold))
+                        .tracking(-0.7)
                         .foregroundStyle(PaperTheme.foreground)
                     Text("Apply your code, then pick where you want to work. Your codes are always in My codes.")
                         .font(.subheadline)
+                        .lineSpacing(2)
                         .foregroundStyle(PaperTheme.mutedForeground)
                 }
+                .padding(.top, 6)
 
                 // Step 1
                 VStack(alignment: .leading, spacing: 14) {

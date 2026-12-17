@@ -56,6 +56,19 @@ extension UIColor {
     }
 }
 
+// MARK: - Layout Tokens
+
+enum PaperLayout {
+    static let screenPadding: CGFloat = 20
+    static let sectionSpacing: CGFloat = 24
+    static let cardPadding: CGFloat = 18
+    static let cardRadius: CGFloat = 14
+    static let controlRadius: CGFloat = 11
+    static let compactControlRadius: CGFloat = 9
+    static let controlHeight: CGFloat = 46
+    static let compactControlHeight: CGFloat = 36
+}
+
 // MARK: - Typography & View Modifiers
 
 struct EyebrowText: View {
@@ -64,15 +77,16 @@ struct EyebrowText: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
-            .tracking(1.8)
+            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .tracking(1.4)
             .foregroundStyle(color)
     }
 }
 
 struct PaperCardModifier: ViewModifier {
-    var padding: CGFloat = 18
-    var cornerRadius: CGFloat = 14
+    @Environment(\.colorScheme) private var colorScheme
+    var padding: CGFloat = PaperLayout.cardPadding
+    var cornerRadius: CGFloat = PaperLayout.cardRadius
     var background: Color = PaperTheme.card
 
     func body(content: Content) -> some View {
@@ -82,15 +96,21 @@ struct PaperCardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(PaperTheme.border, lineWidth: 1)
+                    .strokeBorder(PaperTheme.border, lineWidth: colorScheme == .dark ? 0.75 : 1)
+            )
+            .shadow(
+                color: colorScheme == .light ? Color(hex: 0x22211E, alpha: 0.045) : .clear,
+                radius: 8,
+                x: 0,
+                y: 2
             )
     }
 }
 
 extension View {
     func paperCard(
-        padding: CGFloat = 18,
-        cornerRadius: CGFloat = 14,
+        padding: CGFloat = PaperLayout.cardPadding,
+        cornerRadius: CGFloat = PaperLayout.cardRadius,
         background: Color = PaperTheme.card
     ) -> some View {
         modifier(PaperCardModifier(padding: padding, cornerRadius: cornerRadius, background: background))
@@ -101,16 +121,16 @@ extension View {
 
 struct BrandButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    var compact: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: compact ? 13 : 15, weight: .semibold))
             .foregroundStyle(PaperTheme.brandForeground)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
-            .padding(.horizontal, 18)
+            .frame(maxWidth: compact ? nil : .infinity, minHeight: compact ? PaperLayout.compactControlHeight : PaperLayout.controlHeight)
+            .padding(.horizontal, compact ? 14 : 18)
             .background(configuration.isPressed ? PaperTheme.brandHover : PaperTheme.brand)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: compact ? PaperLayout.compactControlRadius : PaperLayout.controlRadius, style: .continuous))
             .opacity(isEnabled ? 1.0 : 0.5)
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
@@ -124,11 +144,10 @@ struct PrimaryPaperButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(PaperTheme.primaryForeground)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, minHeight: PaperLayout.controlHeight)
             .padding(.horizontal, 18)
             .background(PaperTheme.primary)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: PaperLayout.controlRadius, style: .continuous))
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1.0) : 0.45)
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)
             .animation(.easeOut(duration: 0.14), value: configuration.isPressed)
@@ -141,14 +160,14 @@ struct OutlinePaperButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: compact ? 13 : 15, weight: .medium))
+            .font(.system(size: compact ? 13 : 15, weight: .semibold))
             .foregroundStyle(PaperTheme.foreground)
-            .padding(.vertical, compact ? 8 : 12)
-            .padding(.horizontal, compact ? 12 : 16)
+            .frame(minHeight: compact ? PaperLayout.compactControlHeight : PaperLayout.controlHeight)
+            .padding(.horizontal, compact ? 13 : 16)
             .background(configuration.isPressed ? PaperTheme.surfaceHover : PaperTheme.card)
-            .clipShape(RoundedRectangle(cornerRadius: compact ? 8 : 10, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: compact ? PaperLayout.compactControlRadius : PaperLayout.controlRadius, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: compact ? 8 : 10, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? PaperLayout.compactControlRadius : PaperLayout.controlRadius, style: .continuous)
                     .strokeBorder(PaperTheme.borderStrong, lineWidth: 1)
             )
             .opacity(isEnabled ? 1.0 : 0.45)
@@ -168,10 +187,10 @@ struct PaperBadge: View {
 
     var body: some View {
         Text(text)
-            .font(mono ? .system(size: 11, weight: .medium, design: .monospaced) : .system(size: 11, weight: .medium))
+            .font(mono ? .system(size: 11, weight: .semibold, design: .monospaced) : .system(size: 11, weight: .semibold))
             .monospacedDigit()
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
             .foregroundStyle(foregroundColor)
             .background(backgroundColor)
             .clipShape(Capsule())

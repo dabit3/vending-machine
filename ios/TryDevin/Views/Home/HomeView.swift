@@ -155,13 +155,7 @@ struct HomeView: View {
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(PaperTheme.foreground)
             }
-            .padding(22)
-            .background(PaperTheme.card)
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(PaperTheme.border, lineWidth: 1)
-            )
+            .paperCard(padding: 24, cornerRadius: 18)
         }
         .frame(maxWidth: .infinity)
     }
@@ -297,9 +291,7 @@ struct HomeView: View {
     }
 
     private func sectionHeader(title: String) -> some View {
-        Text(title)
-            .font(.subheadline.weight(.medium))
-            .foregroundStyle(PaperTheme.mutedForeground)
+        EyebrowText(text: title)
             .padding(.horizontal, 2)
     }
 
@@ -328,9 +320,10 @@ struct HomeView: View {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(name)
-                                .font(.headline)
+                                .font(.system(size: 16, weight: .semibold))
                                 .foregroundStyle(PaperTheme.foreground)
-                                .lineLimit(1)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(2)
 
                             let metaParts: [String] = [
                                 eventDate.map { TryDevinFormatters.formatEventDateRange($0, end: eventEndDate) },
@@ -340,10 +333,11 @@ struct HomeView: View {
                             if !metaParts.isEmpty {
                                 Text(metaParts.joined(separator: " · "))
                                     .font(.caption)
-                                    .foregroundStyle(PaperTheme.mutedDim)
+                                    .foregroundStyle(PaperTheme.mutedForeground)
                                     .lineLimit(1)
                             }
                         }
+                        .layoutPriority(1)
 
                         Spacer(minLength: 4)
 

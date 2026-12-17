@@ -69,8 +69,8 @@ struct AdminDashboardView: View {
             VStack(alignment: .leading, spacing: 4) {
                 EyebrowText(text: "Admin")
                 Text("Events")
-                    .font(.largeTitle.weight(.semibold))
-                    .tracking(-0.6)
+                    .font(.system(size: 32, weight: .bold))
+                    .tracking(-0.7)
                     .foregroundStyle(PaperTheme.foreground)
             }
             Spacer()
@@ -131,8 +131,11 @@ struct AdminDashboardView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(PaperTheme.mutedDim)
+                .font(.subheadline)
+                .foregroundStyle(PaperTheme.mutedForeground)
             TextField("Search events or attendee email / @handle", text: $searchText)
+                .font(.subheadline)
+                .foregroundStyle(PaperTheme.foreground)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             if !searchText.isEmpty {
@@ -141,14 +144,15 @@ struct AdminDashboardView: View {
                     attendeeResult = nil
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(PaperTheme.mutedDim)
+                        .foregroundStyle(PaperTheme.mutedForeground)
                 }
             }
         }
-        .padding(12)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
         .background(PaperTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
     }
 
     private func attendeeSearchSection(_ res: AttendeeSearchResult) -> some View {

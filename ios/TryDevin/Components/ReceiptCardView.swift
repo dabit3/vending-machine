@@ -54,6 +54,12 @@ struct ReceiptCardView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 }
 
+                Rectangle()
+                    .stroke(style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .foregroundStyle(PaperTheme.border)
+                    .frame(height: 1)
+                    .padding(.vertical, 2)
+
                 HStack(spacing: 10) {
                     let shareText = TryDevinFormatters.formatShareCodeText(
                         eventName: eventName,
@@ -64,7 +70,7 @@ struct ReceiptCardView: View {
                         Label("Share", systemImage: "square.and.arrow.up")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(OutlinePaperButtonStyle(compact: true))
+                    .buttonStyle(OutlinePaperButtonStyle())
 
                     Link(destination: AppConfig.plansURL) {
                         Label("Redeem", systemImage: "arrow.up.right")
@@ -74,7 +80,7 @@ struct ReceiptCardView: View {
                 }
             }
             .padding(20)
-            .padding(.bottom, 10)
+            .padding(.bottom, 16)
             .background(PaperTheme.surface)
             .clipShape(ScallopedReceiptShape())
             .overlay(
@@ -132,14 +138,13 @@ struct ReceiptCardView: View {
 
             HStack(spacing: 10) {
                 Text(item.code)
-                    .font(.system(size: 20, weight: .semibold, design: .monospaced))
-                    .tracking(0.8)
+                    .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                    .tracking(0.6)
                     .foregroundStyle(PaperTheme.foreground)
                     .textSelection(.enabled)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.75)
-
-                Spacer()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(maxWidth: .infinity, alignment: .leading)
 
                 Button {
                     UIPasteboard.general.string = item.code
@@ -159,8 +164,10 @@ struct ReceiptCardView: View {
                     }
                 }
                 .buttonStyle(OutlinePaperButtonStyle(compact: true))
+                .fixedSize()
             }
-            .padding(12)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
             .background(PaperTheme.card)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(

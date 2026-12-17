@@ -145,8 +145,9 @@ struct EventClaimView: View {
             }
 
             Text(event.name)
-                .font(.largeTitle.weight(.semibold))
+                .font(.system(size: 30, weight: .bold))
                 .tracking(-0.6)
+                .lineSpacing(2)
                 .foregroundStyle(PaperTheme.foreground)
 
             if let desc = event.description, !desc.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

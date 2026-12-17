@@ -160,17 +160,24 @@ struct ManageEventView: View {
     }
 
     private func statBox(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(value)
-                .font(.headline.monospacedDigit())
+                .font(.system(size: 19, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(PaperTheme.foreground)
             Text(title)
-                .font(.caption2)
-                .foregroundStyle(PaperTheme.mutedDim)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(PaperTheme.mutedForeground)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
         .background(PaperTheme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(PaperTheme.border.opacity(0.6), lineWidth: 0.75)
+        )
     }
 
     // MARK: - Overview
@@ -217,8 +224,10 @@ struct ManageEventView: View {
             // Organizers
             VStack(alignment: .leading, spacing: 10) {
                 EyebrowText(text: "Event organizers (\(organizers.count))")
-                HStack {
+                HStack(spacing: 8) {
                     TextField("organizer@company.com", text: $addOrganizerEmail)
+                        .font(.subheadline)
+                        .foregroundStyle(PaperTheme.foreground)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -228,9 +237,14 @@ struct ManageEventView: View {
                     .buttonStyle(OutlinePaperButtonStyle(compact: true))
                     .disabled(addOrganizerEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                .padding(10)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
                 .background(PaperTheme.surface)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(PaperTheme.border, lineWidth: 0.75)
+                )
 
                 ForEach(organizers) { org in
                     HStack {
@@ -398,11 +412,12 @@ struct ManageEventView: View {
                                 Button("Approve") {
                                     Task { await decideRequest(req.id, approve: true) }
                                 }
-                                .buttonStyle(BrandButtonStyle())
+                                .buttonStyle(BrandButtonStyle(compact: true))
                                 Button("Deny") {
                                     Task { await decideRequest(req.id, approve: false) }
                                 }
                                 .buttonStyle(OutlinePaperButtonStyle(compact: true))
+                                Spacer()
                             }
                         }
                         .paperCard(padding: 12)
@@ -431,11 +446,12 @@ struct ManageEventView: View {
                                 Button("Approve anyway") {
                                     Task { await decideFlagged(item.id, approve: true) }
                                 }
-                                .buttonStyle(BrandButtonStyle())
+                                .buttonStyle(BrandButtonStyle(compact: true))
                                 Button("Dismiss") {
                                     Task { await decideFlagged(item.id, approve: false) }
                                 }
                                 .buttonStyle(OutlinePaperButtonStyle(compact: true))
+                                Spacer()
                             }
                         }
                         .paperCard(padding: 12)

@@ -14,13 +14,15 @@ struct MyCodesView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("My codes")
-                        .font(.largeTitle.weight(.semibold))
-                        .tracking(-0.6)
+                        .font(.system(size: 32, weight: .bold))
+                        .tracking(-0.7)
                         .foregroundStyle(PaperTheme.foreground)
                     Text("All the credit codes you've claimed across events.")
                         .font(.subheadline)
+                        .lineSpacing(2)
                         .foregroundStyle(PaperTheme.mutedForeground)
                 }
+                .padding(.top, 6)
 
                 if showingOfflineCopy, let savedAt = offlineSavedAt {
                     HStack(spacing: 8) {
@@ -182,14 +184,21 @@ struct MyCodesView: View {
             }
 
             Text(item.code)
-                .font(.system(size: 20, weight: .semibold, design: .monospaced))
-                .tracking(0.8)
+                .font(.system(size: 19, weight: .semibold, design: .monospaced))
+                .tracking(0.6)
                 .foregroundStyle(PaperTheme.foreground)
+                .lineLimit(1)
+                .minimumScaleFactor(0.65)
                 .textSelection(.enabled)
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(PaperTheme.surface)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(PaperTheme.border.opacity(0.75), lineWidth: 0.75)
+                )
 
             if let expiry {
                 Text(expiry.label)
@@ -213,10 +222,9 @@ struct MyCodesView: View {
                 )
                 ShareLink(item: shareText) {
                     Label("Share", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(OutlinePaperButtonStyle(compact: true))
-
-                Spacer()
 
                 Button {
                     UIPasteboard.general.string = item.code
@@ -229,6 +237,7 @@ struct MyCodesView: View {
                     }
                 } label: {
                     Label(copiedId == item.id ? "Copied" : "Copy", systemImage: copiedId == item.id ? "checkmark" : "doc.on.doc")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(OutlinePaperButtonStyle(compact: true))
             }
