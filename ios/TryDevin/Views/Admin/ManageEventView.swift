@@ -494,13 +494,18 @@ struct ManageEventView: View {
             "paginationOpts": .object(["numItems": .int(50), "cursor": .null]),
         ]
 
+        struct FlaggedListResponse: Decodable {
+            let entries: [FlaggedEmailItem]
+            let hasMore: Bool?
+        }
+
         async let evTask: ManagedEventDetail? = try? appState.convex.query("events:get", args: ["id": .string(eventId)])
         async let eSumTask: EventEmailsSummary? = try? appState.convex.query("emails:summary", args: idArg)
         async let cSumTask: CodesSummary? = try? appState.convex.query("codes:summary", args: idArg)
         async let pTask: [ParticipantRow]? = try? appState.convex.query("emails:list", args: idArg)
         async let cTask: [CodeRow]? = try? appState.convex.query("codes:list", args: idArg)
         async let rTask: PaginatedResult<AccessRequestItem>? = try? appState.convex.query("waitlist:listRequests", args: pagedArg)
-        async let fTask: [FlaggedEmailItem]? = try? appState.convex.query("emails:listFlagged", args: idArg)
+        async let fTask: FlaggedListResponse? = try? appState.convex.query("emails:listFlagged", args: idArg)
         async let bTask: [BlacklistHit]? = try? appState.convex.query("blacklist:listHits", args: idArg)
         async let oTask: [AdminUser]? = try? appState.convex.query("eventAdmins:list", args: idArg)
         async let lTask: [AuditLogEntry]? = try? appState.convex.query("auditLog:list", args: idArg)
@@ -511,7 +516,7 @@ struct ManageEventView: View {
         participants = await pTask ?? []
         codes = await cTask ?? []
         requests = (await rTask)?.page ?? []
-        flagged = await fTask ?? []
+        flagged = (await fTask)?.entries ?? []
         blacklistHits = await bTask ?? []
         organizers = await oTask ?? []
         auditLog = await lTask ?? []
