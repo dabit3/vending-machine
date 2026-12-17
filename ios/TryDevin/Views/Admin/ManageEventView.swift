@@ -494,23 +494,23 @@ struct ManageEventView: View {
             "paginationOpts": .object(["numItems": .int(50), "cursor": .null]),
         ]
 
-        async let evTask: ManagedEventDetail? = try? appState.convex.query("events:getManaged", args: ["id": .string(eventId)])
-        async let eSumTask: EventEmailsSummary? = try? appState.convex.query("eventEmails:summary", args: idArg)
+        async let evTask: ManagedEventDetail? = try? appState.convex.query("events:get", args: ["id": .string(eventId)])
+        async let eSumTask: EventEmailsSummary? = try? appState.convex.query("emails:summary", args: idArg)
         async let cSumTask: CodesSummary? = try? appState.convex.query("codes:summary", args: idArg)
-        async let pTask: PaginatedResult<ParticipantRow>? = try? appState.convex.query("eventEmails:list", args: pagedArg)
-        async let cTask: PaginatedResult<CodeRow>? = try? appState.convex.query("codes:list", args: pagedArg)
-        async let rTask: [AccessRequestItem]? = try? appState.convex.query("waitlist:list", args: idArg)
-        async let fTask: [FlaggedEmailItem]? = try? appState.convex.query("eventEmails:listFlagged", args: idArg)
-        async let bTask: [BlacklistHit]? = try? appState.convex.query("blacklist:hitsForEvent", args: idArg)
-        async let oTask: [AdminUser]? = try? appState.convex.query("admins:listForEvent", args: idArg)
-        async let lTask: [AuditLogEntry]? = try? appState.convex.query("auditLog:listForEvent", args: idArg)
+        async let pTask: [ParticipantRow]? = try? appState.convex.query("emails:list", args: idArg)
+        async let cTask: [CodeRow]? = try? appState.convex.query("codes:list", args: idArg)
+        async let rTask: PaginatedResult<AccessRequestItem>? = try? appState.convex.query("waitlist:listRequests", args: pagedArg)
+        async let fTask: [FlaggedEmailItem]? = try? appState.convex.query("emails:listFlagged", args: idArg)
+        async let bTask: [BlacklistHit]? = try? appState.convex.query("blacklist:listHits", args: idArg)
+        async let oTask: [AdminUser]? = try? appState.convex.query("eventAdmins:list", args: idArg)
+        async let lTask: [AuditLogEntry]? = try? appState.convex.query("auditLog:list", args: idArg)
 
         event = await evTask
         emailsSummary = await eSumTask
         codesSummary = await cSumTask
-        participants = (await pTask)?.page ?? []
-        codes = (await cTask)?.page ?? []
-        requests = await rTask ?? []
+        participants = await pTask ?? []
+        codes = await cTask ?? []
+        requests = (await rTask)?.page ?? []
         flagged = await fTask ?? []
         blacklistHits = await bTask ?? []
         organizers = await oTask ?? []
@@ -550,7 +550,7 @@ struct ManageEventView: View {
     private func addOrganizer() async {
         do {
             try await appState.convex.mutationVoid(
-                "admins:addForEvent",
+                "eventAdmins:add",
                 args: ["eventId": .string(eventId), "email": .string(addOrganizerEmail.trimmingCharacters(in: .whitespacesAndNewlines))]
             )
             addOrganizerEmail = ""
@@ -562,7 +562,7 @@ struct ManageEventView: View {
     }
 
     private func removeOrganizer(_ org: AdminUser) async {
-        try? await appState.convex.mutationVoid("admins:removeForEvent", args: ["id": .string(org.id)])
+        try? await appState.convex.mutationVoid("eventAdmins:remove", args: ["id": .string(org.id)])
         await loadAll()
     }
 
@@ -575,7 +575,7 @@ struct ManageEventView: View {
             .filter { !$0.isEmpty }
         do {
             let res: AddEmailsResult = try await appState.convex.mutation(
-                "eventEmails:add",
+                "emails:add",
                 args: ["eventId": .string(eventId), "emails": .array(list.map { .string($0) })]
             )
             addEmailsInput = ""
@@ -587,7 +587,7 @@ struct ManageEventView: View {
     }
 
     private func removeParticipant(_ row: ParticipantRow) async {
-        try? await appState.convex.mutationVoid("eventEmails:remove", args: ["id": .string(row.id)])
+        try? await appState.convex.mutationVoid("emails:remove", args: ["id": .string(row.id)])
         await loadAll()
     }
 
@@ -625,7 +625,7 @@ struct ManageEventView: View {
 
     private func decideFlagged(_ id: String, approve: Bool) async {
         try? await appState.convex.mutationVoid(
-            approve ? "eventEmails:approveFlagged" : "eventEmails:dismissFlagged",
+            approve ? "emails:approveFlagged" : "emails:rejectFlagged",
             args: ["id": .string(id)]
         )
         await loadAll()

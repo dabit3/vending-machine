@@ -147,7 +147,7 @@ struct BlacklistView: View {
 
     private func searchHistory() async {
         history = try? await appState.convex.query(
-            "blacklist:searchAttendees",
+            "emails:searchAttendees",
             args: ["search": .string(searchQuery.trimmingCharacters(in: .whitespacesAndNewlines))]
         )
     }
