@@ -449,6 +449,35 @@ struct EventClaimView: View {
                 .background(PaperTheme.success.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             } else {
+                if event.claimMode == .one && event.codeTypes.count > 1 {
+                    VStack(alignment: .leading, spacing: 8) {
+                        EyebrowText(text: "Choose your code")
+                        ForEach(event.codeTypes, id: \.self) { type in
+                            let isSelected = selectedCodeType == type
+                            Button {
+                                selectedCodeType = type
+                            } label: {
+                                HStack {
+                                    Text(type)
+                                        .font(.subheadline.weight(.medium))
+                                        .foregroundStyle(PaperTheme.foreground)
+                                    Spacer()
+                                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(isSelected ? PaperTheme.brand : PaperTheme.mutedDim)
+                                }
+                                .padding(12)
+                                .background(isSelected ? PaperTheme.brand.opacity(0.08) : PaperTheme.surface)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(isSelected ? PaperTheme.brand : PaperTheme.border, lineWidth: isSelected ? 1.5 : 1)
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
                 TextField("you@\(allowedDomains.first ?? "company.com")", text: $domainEmail)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
@@ -458,6 +487,7 @@ struct EventClaimView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
 
+                let needsCodeChoice = event.claimMode == .one && event.codeTypes.count > 1 && selectedCodeType == nil
                 Button {
                     Task { await submitDomainClaim(event: event) }
                 } label: {
@@ -468,7 +498,7 @@ struct EventClaimView: View {
                     }
                 }
                 .buttonStyle(BrandButtonStyle())
-                .disabled(busy || domainEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(busy || needsCodeChoice || domainEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .paperCard()
