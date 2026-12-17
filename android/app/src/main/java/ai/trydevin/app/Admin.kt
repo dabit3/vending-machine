@@ -309,7 +309,7 @@ private fun Blacklist() {
         Field("Search by email", input, { input = it })
         OutlinedButton({ search = input.trim() }, enabled = input.isNotBlank()) { Text("Search") }
         if (search.isNotBlank()) QueryContent(attendees, { retry++ }) { matches ->
-            val rows = matches.items("results")
+            val rows = matches.items("attendees")
             if (rows.isEmpty()) Text("No matching attendees.")
             rows.forEach { row ->
                 Text(row.text("email"))
