@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AccountCircle
@@ -275,24 +276,27 @@ private fun TryDevinApp(
                             IconButton(onClick = { menu = true }) {
                                 Icon(Icons.Outlined.AccountCircle, "Profile menu")
                             }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+                                modifier = Modifier.width(280.dp), shape = ControlShape) {
                                 if (sessionId != null) {
                                     user?.primaryEmailAddress?.emailAddress?.let { email ->
-                                        DropdownMenuItem(text = { Text(email) }, onClick = {}, enabled = false)
+                                        Text(email, style = type.bodyMedium, color = colors.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md))
+                                        HorizontalDivider(color = colors.outlineVariant)
                                     }
-                                    DropdownMenuItem(text = { Text("Manage account") }, onClick = {
+                                    DropdownMenuItem(text = { Text("Manage account", style = type.bodyMedium) }, onClick = {
                                         menu = false
                                         open(Route(Screen.Profile))
                                     })
-                                } else DropdownMenuItem(text = { Text("Sign in or create an account") }, onClick = {
+                                } else DropdownMenuItem(text = { Text("Sign in or create an account", style = type.bodyMedium) }, onClick = {
                                     menu = false
                                     open(Route(Screen.SignIn))
                                 })
-                                DropdownMenuItem(text = { Text(if (dark) "Light theme" else "Dark theme") }, onClick = {
+                                DropdownMenuItem(text = { Text(if (dark) "Light theme" else "Dark theme", style = type.bodyMedium) }, onClick = {
                                     menu = false
                                     setDark(!dark)
                                 })
-                                if (sessionId != null) DropdownMenuItem(text = { Text("Sign out") }, onClick = {
+                                if (sessionId != null) DropdownMenuItem(text = { Text("Sign out", style = type.bodyMedium) }, onClick = {
                                     menu = false
                                     scope.launch {
                                         when (Clerk.auth.signOut()) {

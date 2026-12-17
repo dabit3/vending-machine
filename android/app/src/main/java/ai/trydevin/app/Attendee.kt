@@ -178,7 +178,10 @@ private fun ClaimEvent(slug: String) {
         QueryContent(eventState, { retry++ }) { event ->
             if (!event.exists()) {
                 Heading("Event not found")
-                Text("There is no event at /$slug.")
+                Panel {
+                    Text("There is no event at this address.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("/$slug", fontFamily = CodeFont)
+                }
                 return@QueryContent
             }
             Heading(event.text("name"), "Event credits")
@@ -374,9 +377,10 @@ private fun ClaimInstructionsDialog(
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Space.md)) {
                 Text(description)
-                Text("Steps to redeem", style = MaterialTheme.typography.titleSmall)
-                CopyButton("Copy instructions", resolved)
+                Text("Steps to redeem", style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface)
                 Markdown(resolved)
+                CopyButton("Copy instructions", resolved)
             }
         },
         confirmButton = confirm,

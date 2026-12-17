@@ -1,8 +1,10 @@
 package ai.trydevin.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonElement
 
@@ -81,7 +85,7 @@ private fun Dispenser(event: JsonElement) {
         }
         if (active) {
             val url = "$WEB_URL/claim/$token"
-            QrCode(url)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { QrCode(url) }
             val remaining = ((expiresAt - now) / 1_000).coerceAtLeast(0)
             Text("Expires in ${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
