@@ -6,6 +6,12 @@ import org.junit.Test
 
 class AndroidParityTest {
     @Test
+    fun importsXProfileUrlsWithTrailingSlashFromHandleColumn() {
+        val rows = listOf(listOf("X handle"), listOf("https://x.com/Example/?s=20"))
+        assertEquals(listOf("@example"), extractImport(rows, xHandles = true, codes = false))
+    }
+
+    @Test
     fun selectsPromoCodeWorksheetBeforeFallingBackToFirstTab() {
         val overview = "Overview" to "sheet1.xml"
         val codes = "Promo Code" to "sheet2.xml"

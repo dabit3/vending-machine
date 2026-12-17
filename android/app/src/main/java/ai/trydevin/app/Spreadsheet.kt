@@ -148,7 +148,9 @@ internal fun extractImport(rows: List<List<String>>, xHandles: Boolean, codes: B
     val token = Regex("(?:https?://)?(?:www\\.)?(?:x|twitter)\\.com/@?[a-z0-9_]{1,15}(?!\\w)|(?<![\\w.])@[a-z0-9_]{1,15}(?!\\w)", RegexOption.IGNORE_CASE)
     val candidates = if (header >= 0) rows.drop(1).mapNotNull { it.getOrNull(header) } else rows.flatten().mapNotNull { token.find(it)?.value }
     return candidates.mapNotNull { raw ->
-        val name = raw.trim().substringAfterLast('/').substringBefore('?').removePrefix("@")
+        val name = raw.trim().lowercase(Locale.ROOT)
+            .replaceFirst(Regex("^(?:https?://)?(?:www\\.)?(?:x|twitter)\\.com/"), "")
+            .takeWhile { it !in "/?#" }.trimStart('@')
         if (name.matches(Regex("[a-zA-Z0-9_]{1,15}"))) "@${name.lowercase(Locale.ROOT)}" else null
     }.distinct()
 }
