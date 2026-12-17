@@ -12,7 +12,19 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n ai.trydevin.app/.MainActivity
 ```
 
-The minimum device API is 26. The default build connects to the production Convex deployment and uses Try Devin's Clerk publishable key. To use a test deployment, supply both `-PconvexUrl=…` and `-PclerkPublishableKey=…`. Do not use production for destructive admin smoke tests or live Stripe operations.
+The minimum device API is 26. The default build (`-PtrydevinBackend=prod`) connects to production. Do not use it for destructive admin smoke tests or live Stripe operations.
+
+### Development backend
+
+Expose the repository's development `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` to Gradle as environment variables using your secret manager. Do not commit those values. The Clerk secret key is not needed to build or run the app.
+
+```sh
+./gradlew -PtrydevinBackend=dev :app:testDebugUnitTest :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start -n ai.trydevin.app.dev/ai.trydevin.app.MainActivity
+```
+
+The development build has a separate application ID so it doesn't share production sign-in state or replace the production app.
 
 Clerk **Native API** must be enabled on the selected Clerk instance. Configure the `convex` JWT template with `email` and `email_verified`, and match the Clerk issuer in Convex. To test protected flows, use an approved test account with the relevant participant, organizer, or system-admin permissions.
 

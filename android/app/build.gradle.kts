@@ -4,21 +4,38 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-fun config(key: String, default: String) =
-    providers.gradleProperty(key).orElse(default).get().let { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" }
+fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+fun devConfig(name: String): String =
+    providers.environmentVariable(name).orNull?.trim()?.takeIf(String::isNotEmpty)
+        ?: error("Set $name to build with -PtrydevinBackend=dev.")
+
+val backend = providers.gradleProperty("trydevinBackend").orElse("prod").get()
+require(backend in setOf("prod", "dev")) { "trydevinBackend must be prod or dev." }
+val devBackend = backend == "dev"
+val productionConvex = "https://intent-minnow-579.convex.cloud"
+val convexUrl = if (devBackend) devConfig("NEXT_PUBLIC_CONVEX_URL") else
+    providers.gradleProperty("convexUrl").orElse(productionConvex).get()
+val clerkKey = if (devBackend) devConfig("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY") else
+    providers.gradleProperty("clerkPublishableKey").orElse("pk_live_Y2xlcmsudHJ5ZGV2aW4uYWkk").get()
+if (devBackend) {
+    require(Regex("https://[a-z0-9-]+\\.convex\\.cloud/?").matches(convexUrl) &&
+        convexUrl.trimEnd('/') != productionConvex) { "Use the development Convex deployment for trydevinBackend=dev." }
+    require(clerkKey.startsWith("pk_test_")) { "Use a Clerk development publishable key for trydevinBackend=dev." }
+}
 
 android {
     namespace = "ai.trydevin.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "ai.trydevin.app"
+        applicationId = if (devBackend) "ai.trydevin.app.dev" else "ai.trydevin.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
-        buildConfigField("String", "CONVEX_URL", config("convexUrl", "https://intent-minnow-579.convex.cloud"))
-        buildConfigField("String", "CLERK_PUBLISHABLE_KEY", config("clerkPublishableKey", "pk_live_Y2xlcmsudHJ5ZGV2aW4uYWkk"))
+        buildConfigField("String", "CONVEX_URL", buildConfigString(convexUrl))
+        buildConfigField("String", "CLERK_PUBLISHABLE_KEY", buildConfigString(clerkKey))
     }
     buildFeatures {
         compose = true

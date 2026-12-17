@@ -48,8 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.compose.material3.MaterialTheme
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.ui.ClerkColors
+import com.clerk.api.ui.ClerkTheme
 import com.clerk.ui.auth.AuthView
 import com.clerk.ui.userprofile.UserProfileView
 import com.journeyapps.barcodescanner.ScanContract
@@ -178,6 +181,23 @@ private fun TryDevinApp(
         }
     }
     val offline = remember(context) { OfflineCodes(context) }
+    val colors = MaterialTheme.colorScheme
+    val clerkTheme = remember(colors) {
+        ClerkTheme(colors = ClerkColors(
+            primary = colors.primary,
+            background = colors.background,
+            input = colors.surface,
+            danger = colors.error,
+            foreground = colors.onBackground,
+            mutedForeground = colors.onSurfaceVariant,
+            primaryForeground = colors.onPrimary,
+            inputForeground = colors.onSurface,
+            neutral = colors.outlineVariant,
+            border = colors.outline,
+            ring = colors.primary,
+            muted = colors.surfaceVariant,
+        ))
+    }
     var menu by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -270,10 +290,10 @@ private fun TryDevinApp(
                             }
                             else -> {
                                 LaunchedEffect(sessionId) { if (sessionId != null) back() }
-                                AuthView(modifier = Modifier.weight(1f))
+                                AuthView(modifier = Modifier.weight(1f), clerkTheme = clerkTheme)
                             }
                         }
-                        Screen.Profile -> if (sessionId != null) UserProfileView(onDismiss = ::back) else Page { SignInPrompt() }
+                        Screen.Profile -> if (sessionId != null) UserProfileView(clerkTheme = clerkTheme, onDismiss = ::back) else Page { SignInPrompt() }
                         in adminScreens -> AdminRoute(route)
                         else -> AttendeeRoute(route)
                     }
