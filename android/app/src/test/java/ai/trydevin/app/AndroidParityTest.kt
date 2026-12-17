@@ -6,6 +6,14 @@ import org.junit.Test
 
 class AndroidParityTest {
     @Test
+    fun selectsPromoCodeWorksheetBeforeFallingBackToFirstTab() {
+        val overview = "Overview" to "sheet1.xml"
+        val codes = "Promo Code" to "sheet2.xml"
+        assertEquals(listOf(codes), selectCodeWorksheets(listOf(overview, codes)))
+        assertEquals(listOf(overview), selectCodeWorksheets(listOf(overview)))
+    }
+
+    @Test
     fun gatesChoicesButCombinesFirstClaimAndInstructionsWithoutAChoice() {
         val instructions = "Enter the code at checkout."
         assertEquals(ClaimInstructionAction.ReadBeforeChoosing, claimInstructionAction(instructions, read = false, mustChoose = true))

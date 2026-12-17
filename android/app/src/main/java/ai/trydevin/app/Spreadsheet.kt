@@ -214,10 +214,12 @@ private fun excelSheets(input: InputStream, firstOnly: Boolean): List<List<List<
     }
     val worksheets = names.mapNotNull { (name, id) -> links[id]?.takeIf(entries::containsKey)?.let { name to it } }
         .ifEmpty { entries.keys.filter { it.startsWith("xl/worksheets/") }.sorted().map { it to it } }
-    val selected = if (firstOnly) listOfNotNull(worksheets.firstOrNull { it.first.contains("codes", ignoreCase = true) }
-        ?: worksheets.firstOrNull()) else worksheets
+    val selected = if (firstOnly) selectCodeWorksheets(worksheets) else worksheets
     return selected.map { (_, path) -> excelRows(entries.getValue(path), shared) }
 }
+
+internal fun selectCodeWorksheets(worksheets: List<Pair<String, String>>): List<Pair<String, String>> =
+    listOfNotNull(worksheets.firstOrNull { it.first.contains("code", ignoreCase = true) } ?: worksheets.firstOrNull())
 
 private fun excelRows(bytes: ByteArray, shared: List<String>): List<List<String>> {
     val rows = mutableListOf<List<String>>()
