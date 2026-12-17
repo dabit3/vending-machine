@@ -4,15 +4,11 @@ struct BrandMarkView: View {
     var showWordmark: Bool = true
 
     var body: some View {
-        HStack(spacing: 8) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(PaperTheme.primary)
-                    .frame(width: 24, height: 24)
-                Image(systemName: "ticket.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(PaperTheme.primaryForeground)
-            }
+        HStack(spacing: 7) {
+            Image("DevinLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
             if showWordmark {
                 Text(AppConfig.appName)
                     .font(.system(size: 16, weight: .semibold))
