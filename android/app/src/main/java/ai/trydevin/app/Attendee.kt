@@ -277,14 +277,16 @@ private fun ClaimEvent(slug: String) {
                                     }
                                     if (mustChoose) BlockChoices(event, available, chosen, title = "Choose your code type") { selected = it }
                                     if (getsAll) Text("Claim one code from every available block.")
-                                    if (selfEnrolling && !x && !preview) Field("Name (optional)", name, { name = it })
+                                    val needsName = selfEnrolling && claims.isEmpty()
+                                    if (needsName) Field("Your name", name, { name = it })
                                     Operation(
                                         when {
                                             withInstructions -> "Read how to redeem"
                                             getsAll -> "Dispense my codes"
                                             else -> "Dispense my code"
                                         },
-                                        (!mustChoose || chosen != null) && (preview || !event.flag("unpublished")),
+                                        (!mustChoose || chosen != null) && (!needsName || name.isNotBlank()) &&
+                                            (preview || !event.flag("unpublished")),
                                     ) {
                                         val claimed = if (preview) buildJsonObject {
                                             put("codes", buildJsonArray {
