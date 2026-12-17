@@ -23,7 +23,6 @@ struct WalkUpConsoleView: View {
 
     // Direct dispense state
     @State private var identityInput: String = ""
-    @State private var nameInput: String = ""
     @State private var dispenseResult: WalkUpDispenseResult?
 
     @State private var busy: Bool = false
@@ -189,16 +188,6 @@ struct WalkUpConsoleView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
             }
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Attendee name (optional)")
-                    .font(.footnote.weight(.medium))
-                TextField("Full name", text: $nameInput)
-                    .padding(12)
-                    .background(PaperTheme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
-            }
-
             Button {
                 Task { await dispenseDirect(event) }
             } label: {
@@ -237,7 +226,7 @@ struct WalkUpConsoleView: View {
         loading = true
         defer { loading = false }
         event = try? await appState.convex.query(
-            "events:getForWalkUp",
+            "events:getBySlugForAdmin",
             args: ["slug": .string(slug)]
         )
         if let first = event?.codeTypes.first {
@@ -278,7 +267,7 @@ struct WalkUpConsoleView: View {
         while !Task.isCancelled && activeToken == token {
             now = Date()
             if let st: WalkUpTokenStatusResult = try? await appState.convex.query(
-                "claims:walkUpTokenStatus",
+                "claims:getWalkUpTokenStatus",
                 args: ["token": .string(token)]
             ) {
                 tokenStatus = st
@@ -296,8 +285,6 @@ struct WalkUpConsoleView: View {
             "eventId": .string(event.id),
             "email": .string(identityInput.trimmingCharacters(in: .whitespacesAndNewlines)),
         ]
-        let trimmedName = nameInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedName.isEmpty { args["name"] = .string(trimmedName) }
         if let type = selectedCodeType, event.claimMode == .one {
             args["codeType"] = .string(type)
         }
