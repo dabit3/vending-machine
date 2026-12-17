@@ -51,6 +51,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.compose.material3.MaterialTheme
 import com.clerk.api.Clerk
 import com.clerk.api.network.serialization.ClerkResult
+import com.clerk.api.session.Session
 import com.clerk.api.ui.ClerkColors
 import com.clerk.api.ui.ClerkTheme
 import com.clerk.ui.auth.AuthView
@@ -153,7 +154,7 @@ private fun TryDevinApp(
     val initialized by Clerk.isInitialized.collectAsStateWithLifecycle()
     val clerkError by Clerk.initializationError.collectAsStateWithLifecycle()
     val user by Clerk.userFlow.collectAsStateWithLifecycle()
-    val sessionId = session?.id
+    val sessionId = session?.takeIf { it.status == Session.SessionStatus.ACTIVE }?.id
     var connection by remember(sessionId) { mutableStateOf<Backend?>(null) }
     var authError by remember(sessionId) { mutableStateOf<String?>(null) }
     var retry by remember(sessionId) { mutableStateOf(0) }
