@@ -266,7 +266,7 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
         if (summary.count("stripeClaimed") > 0) Text("${summary.count("stripeRedeemed")} Stripe codes redeemed")
         val types = summary.items("blockTypes").map { it.asText() }
         val filter = selected?.takeIf { it in types }
-        val chosen = filter ?: types.firstOrNull()
+        val chosen = codeUploadType(types, filter)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Choice("All codes", !newBlock && filter == null) { selected = null; newBlock = false }
             for (type in types) Choice(type.ifBlank { "Default block" }, !newBlock && filter == type) { selected = type; newBlock = false }
@@ -278,9 +278,10 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
         }
         val codeType = if (newBlock) name.trim() else chosen
         Panel {
+            if (codeType == null) Text("Choose a code block before adding codes.")
             Field("Codes (one per line)", codes, { codes = it }, true)
             ImportCsv(false, { rows -> codes = listOf(codes, rows.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") }, codes = true)
-            Operation("Add codes", splitCodes(codes).isNotEmpty() && (!newBlock || name.isNotBlank())) {
+            Operation("Add codes", codeType != null && splitCodes(codes).isNotEmpty() && (!newBlock || name.isNotBlank())) {
                 val remaining = splitCodes(codes).toMutableList()
                 var added = 0
                 var skipped = 0
@@ -313,6 +314,9 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
         }
     }
 }
+
+internal fun codeUploadType(types: List<String>, selected: String?): String? =
+    selected?.takeIf { it in types } ?: if (types.isEmpty()) "" else types.singleOrNull()
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
