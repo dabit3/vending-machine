@@ -265,9 +265,11 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
         Text("${summary.count("total")} total · ${summary.count("claimed")} claimed · ${summary.count("dispensable")} available")
         if (summary.count("stripeClaimed") > 0) Text("${summary.count("stripeRedeemed")} Stripe codes redeemed")
         val types = summary.items("blockTypes").map { it.asText() }
-        val chosen = selected?.takeIf { it in types } ?: types.firstOrNull()
+        val filter = selected?.takeIf { it in types }
+        val chosen = filter ?: types.firstOrNull()
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (type in types) Choice(type.ifBlank { "Default block" }, !newBlock && chosen == type) { selected = type; newBlock = false }
+            Choice("All codes", !newBlock && filter == null) { selected = null; newBlock = false }
+            for (type in types) Choice(type.ifBlank { "Default block" }, !newBlock && filter == type) { selected = type; newBlock = false }
             if (types.size < 2) Choice("New block", newBlock) { newBlock = true }
         }
         if (newBlock) Field("New block name", name, { name = it })
@@ -300,7 +302,7 @@ internal fun CodeInventory(event: JsonElement, global: Boolean) {
             confirmation = "Refresh redemption totals from Stripe for this event?") {
             backend.mutate("codes:syncStripeRedemptions", base)
         }
-        Paged("codes:listPage", base + args("codeType" to chosen?.takeUnless { newBlock }), "No codes yet.") { row ->
+        Paged("codes:listPage", base + args("codeType" to filter?.takeUnless { newBlock }), "No codes yet.") { row ->
             key(row.text("_id")) { CodeRow(row) }
         }
         ExportCsv("${event.text("slug")}-codes.csv", "Export codes") {
