@@ -1,8 +1,13 @@
 package ai.trydevin.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -17,10 +22,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -143,6 +152,8 @@ private fun ClaimEvent(slug: String) {
     var retry by remember { mutableStateOf(0) }
     var preview by rememberSaveable { mutableStateOf(false) }
     var instructionsRead by rememberSaveable { mutableStateOf(false) }
+    var chooseReadOpen by rememberSaveable { mutableStateOf(false) }
+    var dispensedInstructionCount by rememberSaveable { mutableStateOf(0) }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
@@ -180,7 +191,13 @@ private fun ClaimEvent(slug: String) {
                 Text(if (event.flag("unpublished")) "This event is unpublished — only admins can see this page" else "You’re an admin for this event")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ nav.open(Route(Screen.EditEvent, event.text("_id"))) }) { Text("Manage") }
-                    Choice("Attendee preview", preview) { preview = !preview; instructionsRead = false; result = null }
+                    Choice("Attendee preview", preview) {
+                        preview = !preview
+                        instructionsRead = false
+                        chooseReadOpen = false
+                        dispensedInstructionCount = 0
+                        result = null
+                    }
                 }
             }
             val access = eligibility.value
@@ -192,8 +209,9 @@ private fun ClaimEvent(slug: String) {
             } else if (result.flag("ok") && result.text("email").isNotBlank()) {
                 MessageBox("Check your inbox. Your code was sent to ${result.text("email")}.")
             }
-            val all = event.text("claimMode") == "all"
             val types = event.items("codeTypes").map { it.asText() }
+            val all = event.text("claimMode") == "all"
+            val getsAll = all && types.size > 1
             val claimedTypes = claims.map { it.text("codeType") }
             val available = if (claims.isNotEmpty() && all) types.filterNot { it in claimedTypes } else types
             val chosen = selected?.takeIf { it in available } ?: available.singleOrNull()
@@ -242,31 +260,80 @@ private fun ClaimEvent(slug: String) {
                             }
                             else -> {
                                 val content = event.text("claimMessage")
-                                Markdown(content)
-                                if (available.size > 1 && !all) BlockChoices(event, available, chosen) { selected = it }
-                                if (all) Text("Claim one code from every available block.")
-                                if ((event.flag("dynamic") || domain) && !x && !preview) Field("Name (optional)", name, { name = it })
-                                if (instructions.isNotBlank()) {
-                                    if (instructionsRead || status.flag("instructionsViewed")) Panel {
-                                        Text("Redemption instructions", style = MaterialTheme.typography.titleMedium)
-                                        Markdown(resolveInstructions(instructions))
-                                    } else Operation("Read redemption instructions", secondary = true) {
-                                        if (!preview) backend.mutate("claims:markInstructionsRead", args("slug" to slug)).requireSuccess()
-                                        instructionsRead = true
-                                    }
-                                }
-                                val read = instructions.isBlank() || instructionsRead || status.flag("instructionsViewed")
+                                val mustChoose = !getsAll && types.size > 1
+                                val firstAction = claimInstructionAction(instructions, instructionsRead || status.flag("instructionsViewed"), mustChoose)
+                                val selfEnrolling = event.flag("dynamic") || domain
+                                val welcome = if (selfEnrolling) "You're in." else "You're on the list."
                                 if (preview) MessageBox("Attendee preview: no code will be dispensed.")
-                                else Operation(if (all) "Claim codes" else "Claim code",
-                                    read && (all || chosen != null) && !event.flag("unpublished")) {
-                                    result = backend.mutate("claims:claim", args(
-                                        "slug" to slug, "codeType" to chosen?.takeUnless { all || it.isBlank() },
-                                        "name" to name.trim().ifBlank { null }, "instructionsRead" to instructionsRead,
-                                    )).requireSuccess()
+                                if (firstAction == ClaimInstructionAction.ReadBeforeChoosing) {
+                                    if (content.isNotBlank()) Markdown(content)
+                                    else Text("$welcome Before choosing your code, take a moment to read how to redeem it.")
+                                    Button(onClick = { chooseReadOpen = true }) { Text("Read how to redeem") }
+                                } else {
+                                    val withInstructions = firstAction == ClaimInstructionAction.DispenseAndRead
+                                    if ((withInstructions || instructions.isBlank()) && content.isNotBlank()) Markdown(content)
+                                    else if (withInstructions) {
+                                        Text("$welcome Your ${if (getsAll) "codes are" else "code is"} dispensed as soon as you open the redemption steps.")
+                                    }
+                                    if (mustChoose) BlockChoices(event, available, chosen, title = "Choose your code type") { selected = it }
+                                    if (getsAll) Text("Claim one code from every available block.")
+                                    if (selfEnrolling && !x && !preview) Field("Name (optional)", name, { name = it })
+                                    Operation(
+                                        when {
+                                            withInstructions -> "Read how to redeem"
+                                            getsAll -> "Dispense my codes"
+                                            else -> "Dispense my code"
+                                        },
+                                        (!mustChoose || chosen != null) && (preview || !event.flag("unpublished")),
+                                    ) {
+                                        val claimed = if (preview) buildJsonObject {
+                                            put("codes", buildJsonArray {
+                                                val previewTypes = if (all) available else listOf(chosen.orEmpty())
+                                                previewTypes.forEach { type ->
+                                                    add(buildJsonObject {
+                                                        put("code", "PREVIEW-CODE")
+                                                        put("codeType", type)
+                                                        put("creditAmount", event.field("codeTypeValues").text(blockKey(type)).ifBlank { event.text("creditAmount") })
+                                                    })
+                                                }
+                                            })
+                                        } else backend.mutate("claims:claim", args(
+                                            "slug" to slug, "codeType" to chosen?.takeIf { mustChoose && it.isNotBlank() },
+                                            "name" to name.trim().ifBlank { null }, "instructionsRead" to true.takeIf { withInstructions },
+                                        )).requireSuccess()
+                                        result = claimed
+                                        if (withInstructions) dispensedInstructionCount = claimed.items("codes").size.coerceAtLeast(1)
+                                    }
                                 }
                             }
                         }
                     }
+                }
+            }
+            if (chooseReadOpen && instructions.isNotBlank()) {
+                ClaimInstructionsDialog(
+                    "How to redeem your code",
+                    "Read these before choosing your code. You can copy them to keep for later.",
+                    instructions,
+                    onDismiss = { chooseReadOpen = false },
+                ) {
+                    Operation("Got it, choose my code") {
+                        if (!preview) backend.mutate("claims:markInstructionsRead", args("slug" to slug)).requireSuccess()
+                        instructionsRead = true
+                        chooseReadOpen = false
+                    }
+                }
+            }
+            if (dispensedInstructionCount > 0 && instructions.isNotBlank()) {
+                val plural = dispensedInstructionCount > 1
+                val subject = if (plural) "codes" else "code"
+                ClaimInstructionsDialog(
+                    "How to redeem your $subject",
+                    "Your ${if (plural) "codes are" else "code is"} dispensed. Follow these steps to use ${if (plural) "them" else "it"}; you can copy them to keep for later.",
+                    instructions,
+                    onDismiss = { dispensedInstructionCount = 0 },
+                ) {
+                    Button(onClick = { dispensedInstructionCount = 0 }) { Text("Got it, show my $subject") }
                 }
             }
             val contact = event.text("contactEmail")
@@ -279,10 +346,43 @@ private fun ClaimEvent(slug: String) {
     }
 }
 
+internal enum class ClaimInstructionAction { ReadBeforeChoosing, DispenseAndRead, Dispense }
+
+internal fun claimInstructionAction(instructions: String, read: Boolean, mustChoose: Boolean): ClaimInstructionAction =
+    when {
+        instructions.isBlank() || read -> ClaimInstructionAction.Dispense
+        mustChoose -> ClaimInstructionAction.ReadBeforeChoosing
+        else -> ClaimInstructionAction.DispenseAndRead
+    }
+
+@Composable
+private fun ClaimInstructionsDialog(
+    title: String,
+    description: String,
+    instructions: String,
+    onDismiss: () -> Unit,
+    confirm: @Composable () -> Unit,
+) {
+    val resolved = resolveInstructions(instructions)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(description)
+                Text("Steps to redeem", style = MaterialTheme.typography.titleSmall)
+                CopyButton("Copy instructions", resolved)
+                Markdown(resolved)
+            }
+        },
+        confirmButton = confirm,
+    )
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BlockChoices(event: JsonElement, types: List<String>, selected: String?, onSelect: (String) -> Unit) {
-    Text("Choose a code block", style = MaterialTheme.typography.titleMedium)
+internal fun BlockChoices(event: JsonElement, types: List<String>, selected: String?, title: String = "Choose a code block", onSelect: (String) -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleMedium)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         types.forEach { type ->
             val value = event.field("codeTypeValues").text(blockKey(type)).ifBlank { event.text("creditAmount") }

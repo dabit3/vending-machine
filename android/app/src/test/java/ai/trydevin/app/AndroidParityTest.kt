@@ -6,6 +6,15 @@ import org.junit.Test
 
 class AndroidParityTest {
     @Test
+    fun gatesChoicesButCombinesFirstClaimAndInstructionsWithoutAChoice() {
+        val instructions = "Enter the code at checkout."
+        assertEquals(ClaimInstructionAction.ReadBeforeChoosing, claimInstructionAction(instructions, read = false, mustChoose = true))
+        assertEquals(ClaimInstructionAction.DispenseAndRead, claimInstructionAction(instructions, read = false, mustChoose = false))
+        assertEquals(ClaimInstructionAction.Dispense, claimInstructionAction(instructions, read = true, mustChoose = true))
+        assertEquals(ClaimInstructionAction.Dispense, claimInstructionAction("", read = false, mustChoose = false))
+    }
+
+    @Test
     fun routesWebClaimsAndAdminLinks() {
         assertEquals(Route(Screen.Event, "demo-day"), tryDevinRoute("https://trydevin.ai/demo-day"))
         assertEquals(Route(Screen.EventQr, "demo-day"), tryDevinRoute("https://trydevin.ai/demo-day/qr"))
