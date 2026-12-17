@@ -39,9 +39,7 @@ struct AdminDashboardView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                BrandMarkView()
-            }
+            BrandToolbarItem()
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if appState.adminAccess.isGlobalAdmin {
                     NavigationLink(value: AppRoute.adminNewEvent) {
