@@ -46,19 +46,8 @@ struct HomeView: View {
                 Button {
                     appState.showProfileSheet = true
                 } label: {
-                    if let user = appState.auth.user {
-                        ZStack {
-                            Circle()
-                                .fill(PaperTheme.primary)
-                                .frame(width: 28, height: 28)
-                            Text(user.initials)
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(PaperTheme.primaryForeground)
-                        }
-                    } else {
-                        Image(systemName: "person.circle")
-                            .foregroundStyle(PaperTheme.foreground)
-                    }
+                    Image(systemName: appState.auth.user == nil ? "person.circle" : "person.crop.circle.fill")
+                        .foregroundStyle(PaperTheme.foreground)
                 }
                 .accessibilityLabel("Account and theme")
             }

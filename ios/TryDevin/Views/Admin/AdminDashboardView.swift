@@ -50,8 +50,10 @@ struct AdminDashboardView: View {
                 Button {
                     appState.showProfileSheet = true
                 } label: {
-                    Image(systemName: "person.circle")
+                    Image(systemName: appState.auth.user == nil ? "person.circle" : "person.crop.circle.fill")
+                        .foregroundStyle(PaperTheme.foreground)
                 }
+                .accessibilityLabel("Account and theme")
             }
         }
         .task {
