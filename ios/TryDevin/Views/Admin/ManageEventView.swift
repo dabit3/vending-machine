@@ -47,12 +47,11 @@ struct ManageEventView: View {
                 } else if let event {
                     headerCard(event)
 
-                    Picker("Section", selection: $tab) {
-                        ForEach(SectionTab.allCases, id: \.self) { t in
-                            Text(t.rawValue).tag(t)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    PaperTabStrip(
+                        options: SectionTab.allCases,
+                        selection: $tab,
+                        label: \.rawValue
+                    )
 
                     switch tab {
                     case .overview:
@@ -73,7 +72,9 @@ struct ManageEventView: View {
                         .paperCard()
                 }
             }
-            .padding(20)
+            .padding(.horizontal, PaperLayout.screenPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
         .background(PaperTheme.background)
         .refreshable { await loadAll() }
@@ -150,9 +151,11 @@ struct ManageEventView: View {
 
     private func actionPill(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 11)
-            .padding(.vertical, 7)
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 8)
             .background(PaperTheme.surface)
             .foregroundStyle(PaperTheme.foreground)
             .clipShape(Capsule())

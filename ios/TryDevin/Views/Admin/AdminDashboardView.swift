@@ -31,7 +31,9 @@ struct AdminDashboardView: View {
                     eventGroupsSection
                 }
             }
-            .padding(20)
+            .padding(.horizontal, PaperLayout.screenPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
         .background(PaperTheme.background)
         .refreshable {
@@ -96,9 +98,11 @@ struct AdminDashboardView: View {
                 if appState.adminAccess.isGlobalAdmin {
                     NavigationLink(value: AppRoute.adminNewEvent) {
                         Label("New event", systemImage: "plus")
-                            .font(.caption.weight(.medium))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .font(.system(size: 13, weight: .semibold))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 9)
                             .background(PaperTheme.brand)
                             .foregroundStyle(PaperTheme.brandForeground)
                             .clipShape(Capsule())
@@ -119,9 +123,11 @@ struct AdminDashboardView: View {
 
     private func quickChip(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .font(.system(size: 13, weight: .medium))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
             .background(PaperTheme.card)
             .foregroundStyle(PaperTheme.foreground)
             .clipShape(Capsule())

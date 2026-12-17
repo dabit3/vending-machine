@@ -233,6 +233,139 @@ struct PaperBadge: View {
     }
 }
 
+// MARK: - Paper Segmented & Tab Controls
+
+/// Equal-width Paper segmented control for 2-3 options (replaces cramped native segmented pickers).
+struct PaperSegmentedControl<Option: Hashable>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
+    var icon: ((Option) -> String)? = nil
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(options, id: \.self) { option in
+                let isSelected = selection == option
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        selection = option
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        if let iconName = icon?(option) {
+                            Image(systemName: iconName)
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        Text(label(option))
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                    .foregroundStyle(isSelected ? PaperTheme.foreground : PaperTheme.mutedForeground)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
+                    .background(isSelected ? PaperTheme.card : .clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isSelected ? PaperTheme.border : .clear, lineWidth: 0.75)
+                    )
+                    .shadow(
+                        color: isSelected && colorScheme == .light ? Color(hex: 0x22211E, alpha: 0.06) : .clear,
+                        radius: 3,
+                        x: 0,
+                        y: 1
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(PaperTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(PaperTheme.border.opacity(0.85), lineWidth: 0.75)
+        )
+    }
+}
+
+/// Horizontally scrollable Paper tab strip with generous, uniform per-tab padding (ideal for 4-5+ sections).
+struct PaperTabStrip<Option: Hashable>: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(options, id: \.self) { option in
+                    let isSelected = selection == option
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) {
+                            selection = option
+                        }
+                    } label: {
+                        Text(label(option))
+                            .font(.system(size: 13, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(isSelected ? PaperTheme.foreground : PaperTheme.mutedForeground)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(isSelected ? PaperTheme.card : .clear)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                    .strokeBorder(isSelected ? PaperTheme.border : .clear, lineWidth: 0.75)
+                            )
+                            .shadow(
+                                color: isSelected && colorScheme == .light ? Color(hex: 0x22211E, alpha: 0.06) : .clear,
+                                radius: 3,
+                                x: 0,
+                                y: 1
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(4)
+        }
+        .background(PaperTheme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(PaperTheme.border.opacity(0.85), lineWidth: 0.75)
+        )
+    }
+}
+
+/// Consistent Paper text-field container styling.
+struct PaperInputModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline)
+            .foregroundStyle(PaperTheme.foreground)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(PaperTheme.card)
+            .clipShape(RoundedRectangle(cornerRadius: PaperLayout.controlRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: PaperLayout.controlRadius, style: .continuous)
+                    .strokeBorder(PaperTheme.borderStrong, lineWidth: 1)
+            )
+    }
+}
+
+extension View {
+    func paperInput() -> some View {
+        modifier(PaperInputModifier())
+    }
+}
+
 // MARK: - Dot Grid Backdrop & Scalloped Receipt Edge
 
 struct DotGridBackground: View {

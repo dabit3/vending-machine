@@ -51,7 +51,9 @@ struct MyCodesView: View {
                     }
                 }
             }
-            .padding(20)
+            .padding(.horizontal, PaperLayout.screenPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
         .background(PaperTheme.background)
         .refreshable {

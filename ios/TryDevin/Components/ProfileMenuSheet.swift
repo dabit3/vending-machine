@@ -44,12 +44,12 @@ struct ProfileMenuSheet: View {
                 }
 
                 Section("Appearance") {
-                    Picker("Theme", selection: $state.themePreference) {
-                        ForEach(ThemePreference.allCases) { pref in
-                            Label(pref.label, systemImage: pref.iconName).tag(pref)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    PaperSegmentedControl(
+                        options: ThemePreference.allCases,
+                        selection: $state.themePreference,
+                        label: \.label,
+                        icon: \.iconName
+                    )
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 }

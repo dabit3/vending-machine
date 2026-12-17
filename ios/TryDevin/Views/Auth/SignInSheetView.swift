@@ -39,12 +39,11 @@ struct SignInSheetView: View {
                             .foregroundStyle(PaperTheme.mutedForeground)
                     }
 
-                    Picker("Mode", selection: $mode) {
-                        ForEach(Mode.allCases, id: \.self) { m in
-                            Text(m.rawValue).tag(m)
-                        }
-                    }
-                    .pickerStyle(.segmented)
+                    PaperSegmentedControl(
+                        options: Mode.allCases,
+                        selection: $mode,
+                        label: \.rawValue
+                    )
                     .onChange(of: mode) { _, _ in
                         awaitingCode = false
                         errorMessage = nil
@@ -109,12 +108,11 @@ struct SignInSheetView: View {
 
     private var signInForm: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Picker("Method", selection: $authMethod) {
-                ForEach(AuthMethod.allCases, id: \.self) { method in
-                    Text(method.rawValue).tag(method)
-                }
-            }
-            .pickerStyle(.segmented)
+            PaperSegmentedControl(
+                options: AuthMethod.allCases,
+                selection: $authMethod,
+                label: \.rawValue
+            )
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("Email address")
@@ -125,10 +123,7 @@ struct SignInSheetView: View {
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .padding(12)
-                    .background(PaperTheme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
+                    .paperInput()
             }
 
             if authMethod == .password {
@@ -166,10 +161,7 @@ struct SignInSheetView: View {
                     .font(.footnote.weight(.medium))
                 TextField("Alex", text: $firstName)
                     .textContentType(.givenName)
-                    .padding(12)
-                    .background(PaperTheme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
+                    .paperInput()
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -180,10 +172,7 @@ struct SignInSheetView: View {
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .padding(12)
-                    .background(PaperTheme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
+                    .paperInput()
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -191,10 +180,7 @@ struct SignInSheetView: View {
                     .font(.footnote.weight(.medium))
                 SecureField("At least 8 characters", text: $password)
                     .textContentType(.newPassword)
-                    .padding(12)
-                    .background(PaperTheme.card)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(PaperTheme.borderStrong, lineWidth: 1))
+                    .paperInput()
             }
 
             Button {
