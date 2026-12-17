@@ -38,7 +38,7 @@ struct WalkUpSelfClaimView: View {
                         oneTimeHint: "Save or copy your code now. You can also sign in with \(receipt.email) anytime to view it in My codes.",
                         onCopy: { _ in appState.showToast("Code copied", kind: .success) }
                     )
-                } else if let info, info.status == "active" {
+                } else if let info, info.status == "ready" || info.status == "active" {
                     let identity = info.identity ?? .email
                     VStack(alignment: .leading, spacing: 8) {
                         EyebrowText(text: "Walk-up claim")
