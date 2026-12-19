@@ -149,12 +149,12 @@ async function describeCode(
 }
 
 // Select a complete prize from a single block before writing anything.
-async function selectEntryCodes(
+export async function selectEntryCodes(
   ctx: MutationCtx,
   event: Doc<"events">,
   count: number,
-  requestedType: string | undefined,
-  reserved: Doc<"codes">[]
+  requestedType?: string,
+  reserved: Doc<"codes">[] = []
 ) {
   for (const block of openBlocks(event)) {
     if (requestedType !== undefined && block !== requestedType) continue;

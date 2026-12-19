@@ -7,7 +7,7 @@ import { requireEventAdmin } from "./admins";
 import { isBlacklisted } from "./blacklist";
 import { logAudit } from "./auditLog";
 import { eventIdentity, resolveViewer } from "./identity";
-import { nextAvailable } from "./claims";
+import { nextAvailable, selectEntryCodes } from "./claims";
 import { claimHistory } from "./claimCooldown";
 import { canonicalIdentityKey, isXHandleKey } from "../lib/attendee-identity";
 import {
@@ -298,20 +298,19 @@ export const approve = mutation({
       });
     }
 
-    // Reserve the first unclaimed, unreserved code so the pool can't be
-    // exhausted before the approved attendee gets a chance to claim. Skip
-    // when the email already claimed a code (e.g. whitelisted manually while
-    // the request was pending) so a code isn't locked away unused, and skip
-    // when a code is already reserved for them so at most one code is ever
-    // held per email.
-    let reservedCode = priorReservation?.code;
+    // A partial reservation could strand all stock across several winners.
+    const entries = event.countDuplicateEntries
+      ? (whitelisted?.entryCount ?? pendingFlag?.entryCount ?? 1)
+      : 1;
+    let reserved = priorReservation !== null;
     if (!priorClaim && !priorReservation) {
-      const available = event
-        ? await nextAvailable(ctx, event, undefined)
-        : null;
-      if (available) {
-        await ctx.db.patch(available._id, { reservedFor: request.email });
-        reservedCode = available.code;
+      const available = entries > 1
+        ? await selectEntryCodes(ctx, event, entries)
+        : [await nextAvailable(ctx, event, undefined)];
+      for (const code of available) {
+        if (!code) continue;
+        await ctx.db.patch(code._id, { reservedFor: request.email });
+        reserved = true;
       }
     }
 
@@ -326,11 +325,11 @@ export const approve = mutation({
       actorEmail: adminEmail ?? undefined,
       subjectEmail: request.email,
       details: `${
-        reservedCode
-          ? "Whitelisted and reserved a code"
+        reserved
+          ? (entries > 1 ? `Whitelisted and reserved ${entries} codes` : "Whitelisted and reserved a code")
           : priorClaim
             ? "Whitelisted, already claimed a code"
-            : "Whitelisted, no unreserved codes left to reserve"
+            : "Whitelisted, not enough codes to reserve"
       }${waiveCooldown ? "; waived 60-day claim limit" : ""}`,
     });
 
@@ -343,13 +342,13 @@ export const approve = mutation({
         email: request.email,
         eventName: event.name,
         eventSlug: event.slug,
-        reserved: reservedCode !== undefined,
+        reserved,
         alreadyClaimed: priorClaim !== null,
       });
     }
 
     return {
-      reserved: reservedCode !== undefined,
+      reserved,
       alreadyClaimed: priorClaim !== null,
     };
   },

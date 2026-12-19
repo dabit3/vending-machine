@@ -192,6 +192,28 @@ test("approving an access request retains all the flagged entries and uses the r
   expect(result.codes.map((c) => c.code)).toContain(held?.code);
 });
 
+test("waitlist approvals cannot split the last prize between two winners", async () => {
+  const { t, admin, user, add, eventId, addCodes, claim, inventory } = await setup("x");
+  const other = t.withIdentity({ subject: "other" });
+  await t.mutation(internal.xAccounts.store, { clerkUserId: "other", handle: "@other" });
+  await user.mutation(api.waitlist.requestAccess, { slug });
+  await other.mutation(api.waitlist.requestAccess, { slug });
+  const { page } = await admin.query(api.waitlist.listRequests, {
+    eventId, paginationOpts: { numItems: 10, cursor: null },
+  });
+  await add(["winner", "winner", "other", "other"]);
+  await addCodes(["A", "B"]);
+  for (const key of ["@winner", "@other"]) {
+    const requestId = page.find((row) => row.email === key)!._id;
+    expect(await admin.mutation(api.waitlist.approve, { requestId })).toMatchObject({
+      reserved: key === "@winner",
+    });
+  }
+  expect((await inventory()).map((c) => c.reservedFor)).toEqual(["@winner", "@winner"]);
+  expect(await other.mutation(api.claims.claim, { slug })).toMatchObject({ ok: false });
+  expect(await claim()).toMatchObject({ ok: true, codes: [{ code: "A" }, { code: "B" }] });
+});
+
 test("multiple entries require an eligible, verified identity", async () => {
   const { t, admin, eventId, add, addCodes, claim, inventory } = await setup();
   await add([winner.email, winner.email]);
