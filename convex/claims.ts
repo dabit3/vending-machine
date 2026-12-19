@@ -197,7 +197,14 @@ async function dispenseCodes(
     }
   } else if (entries > 1) {
     const outstanding = entries - claimedRows.length;
-    const block = claimedRows[0]?.codeType ?? requestedType;
+    const block = claimedRows.length ? claimedRows[0].codeType : requestedType;
+    if (requestedType !== undefined && block !== requestedType) {
+      return {
+        ok: false as const,
+        reason: "wrong_block" as const,
+        error: `Remaining entries must use the original ${block ? `“${block}” ` : ""}code block. No codes were dispensed.`,
+      };
+    }
     const selection = await selectEntryCodes(
       ctx, event, outstanding, block, reserved
     );

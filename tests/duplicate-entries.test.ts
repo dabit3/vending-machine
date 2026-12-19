@@ -244,6 +244,22 @@ test("a booth QR cannot collect a prize by typing a winner's address; staff can 
   expect(await claim()).toMatchObject({ ok: true, alreadyClaimed: true, codes: result.codes });
 });
 
+test("staff must confirm the original block before dispensing additional entries", async () => {
+  const { admin, add, addCodes, eventId, claim, inventory } = await setup();
+  await add([winner.email]);
+  await addCodes(["P1", "P2"], "Pro");
+  await addCodes(["M1", "M2"], "Max");
+  expect(await claim("Pro")).toMatchObject({ ok: true });
+  await add([winner.email]);
+  const dispense = (codeType: string) =>
+    admin.mutation(api.claims.walkUpDispense, { eventId, email: winner.email, codeType });
+  expect(await dispense("Max")).toMatchObject({ ok: false, reason: "wrong_block" });
+  expect((await inventory()).filter((c) => c.claimedBy)).toHaveLength(1);
+  expect(await dispense("Pro")).toMatchObject({
+    ok: true, codes: [{ codeType: "Pro" }, { codeType: "Pro" }],
+  });
+});
+
 test("only system admins can create per-entry events, with no open access or block multiplier", async () => {
   const { t, admin, eventId, user } = await setup();
   await t.run((ctx) => ctx.db.insert("eventAdmins", { eventId, email: winner.email }));
