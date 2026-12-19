@@ -11,6 +11,25 @@ import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
     @Test
+    fun giveawayExportListsEachCouponOnceAndLeavesNewEntriesUnclaimed() {
+        val row = Json.parseToJsonElement(
+            """{"email":"winner@example.com","name":"Jo","entryCount":3,"claimed":true,"claimedCodes":["A","B"]}""",
+        )
+        assertEquals(
+            listOf(
+                listOf("winner@example.com", "Jo", "true", "A"),
+                listOf("winner@example.com", "Jo", "true", "B"),
+                listOf("winner@example.com", "Jo", "false", ""),
+            ),
+            attendeeExportRows(row),
+        )
+        val allBlocks = Json.parseToJsonElement("""{"email":"@winner","claimed":true,"claimedCodes":["A","B"]}""")
+        assertEquals(listOf(listOf("@winner", "", "true", "A B")), attendeeExportRows(allBlocks))
+        val relisted = Json.parseToJsonElement("""{"email":"@winner","entryCount":2,"claimedCodes":["A","B","C"]}""")
+        assertEquals(listOf("A", "B C"), attendeeExportRows(relisted).map { it.last() })
+    }
+
+    @Test
     fun listGiveawaysKeepRepeatedParticipantsButNotDuplicateColumnsOrCodes() {
         val pasted = List(10) { "@winner" }.joinToString("\n")
         assertEquals(10, splitAddresses(pasted, keepDuplicates = true).size)
