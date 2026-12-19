@@ -2,6 +2,16 @@ import XCTest
 @testable import TryDevin
 
 final class TryDevinTests: XCTestCase {
+    func testListEntryEligibilityAndReceipt() throws {
+        let initial = Data(#"{"eligible":true,"entryCount":10}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(EligibilityResult.self, from: initial).entryCount, 10)
+        let receipt = Data(#"{"eligible":true,"claimedCodes":[{"code":"ABC"}],"pendingTypes":[],"pendingEntries":2}"#.utf8)
+        let result = try JSONDecoder().decode(EligibilityResult.self, from: receipt)
+        XCTAssertEqual(result.allClaimedCodes.map(\.code), ["ABC"])
+        XCTAssertEqual(result.pendingEntries, 2)
+        XCTAssertNil(result.entryCount)
+    }
+
     // MARK: - DeepLink Parsing
 
     func testDeepLinkParsesEventSlugAndPreview() {
