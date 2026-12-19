@@ -157,6 +157,7 @@ struct ManagedEventDetail: Codable, Identifiable, Equatable, Sendable {
     let dynamic: Bool?
     let allowedDomains: [String]?
     let claimMode: ClaimMode?
+    let countDuplicateEntries: Bool?
     let identity: EventIdentity
     let signInMessage: String?
     let claimMessage: String?
@@ -171,7 +172,7 @@ struct ManagedEventDetail: Codable, Identifiable, Equatable, Sendable {
         case name, slug, description, adminNote, creditAmount
         case codeTypes, codeTypeValues, archivedCodeTypes
         case eventDate, eventEndDate, claimInstructions, dynamic
-        case allowedDomains, claimMode, identity, signInMessage
+        case allowedDomains, claimMode, countDuplicateEntries, identity, signInMessage
         case claimMessage, contactEmail, createdBy, archivedAt, unpublishedAt
     }
 }

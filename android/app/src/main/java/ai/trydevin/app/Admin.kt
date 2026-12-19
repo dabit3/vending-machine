@@ -192,7 +192,7 @@ private fun EditEvent(id: String, global: Boolean) {
                         Markdown(event.text("adminNote"))
                     }
                     val mode = event.text("claimMode") == "all"
-                    if (event.items("codeTypes").size > 1) Operation(
+                    if (event.items("codeTypes").size > 1 && !event.flag("countDuplicateEntries")) Operation(
                         if (mode) "Let attendees choose one code" else "Dispense from every block", secondary = true,
                         confirmation = "Change the claim mode for this event?",
                     ) { backend.mutate("events:setClaimMode", args("id" to id, "claimMode" to if (mode) "one" else "all")) }
@@ -315,5 +315,8 @@ private fun Blacklist() {
 }
 
 internal fun JsonElement?.count(name: String) = number(name)?.toInt() ?: 0
-internal fun splitAddresses(text: String) = text.trim().split(Regex("[\\s,;]+")).filter(String::isNotBlank).distinctBy(String::lowercase)
+internal fun splitAddresses(text: String, keepDuplicates: Boolean = false): List<String> {
+    val entries = text.trim().split(Regex("[\\s,;]+")).filter(String::isNotBlank)
+    return if (keepDuplicates) entries else entries.distinctBy(String::lowercase)
+}
 internal fun splitCodes(text: String) = text.lineSequence().flatMap { it.split(',').asSequence() }.map(String::trim).filter(String::isNotBlank).distinct().toList()

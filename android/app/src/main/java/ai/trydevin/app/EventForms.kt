@@ -61,6 +61,7 @@ internal fun EventForm(event: JsonElement?) {
         )
     }
     var dynamic by remember(id) { mutableStateOf(event.flag("dynamic")) }
+    var countDuplicates by remember(id) { mutableStateOf(event.flag("countDuplicateEntries")) }
     var createdId by remember { mutableStateOf<String?>(null) }
     var participants by remember { mutableStateOf("") }
     var organizerEmails by remember { mutableStateOf("") }
@@ -83,8 +84,16 @@ internal fun EventForm(event: JsonElement?) {
     Segments(listOf(false, true), x, { if (it) "X handle" else "Email" }) {
         settings["identity"] = if (it) "x" else "email"
     }
-    Toggle("Dynamic event (let attendees enroll themselves)", dynamic) { dynamic = it }
-    if (!x) settings.Input("allowedDomains", "Allowed company email domains")
+    if (!editing || !countDuplicates) {
+        Toggle("Dynamic event (let attendees enroll themselves)", dynamic) { dynamic = it }
+        if (!x) settings.Input("allowedDomains", "Allowed company email domains")
+    }
+    val listOnly = !dynamic && (x || settings["allowedDomains"].isBlank())
+    val perEntry = listOnly && countDuplicates
+    if (listOnly && !editing && createdId == null) {
+        Toggle("Give one code per list entry", countDuplicates) { countDuplicates = it }
+    }
+    if (perEntry) Text("Each repeated email or X handle earns another code in the same claim.")
     settings.Input("contactEmail", "Organizer contact email")
     settings.Input("signInMessage", "Sign-in message (Markdown)", true)
     settings.Input("claimMessage", "Claim message (Markdown)", true)
@@ -99,7 +108,7 @@ internal fun EventForm(event: JsonElement?) {
         Field("Organizer email addresses", organizerEmails, { organizerEmails = it }, true)
         if (!dynamic) {
             Field(if (x) "Attendee X handles" else "Attendee email addresses", participants, { participants = it }, true)
-            ImportCsv(x, { identities -> participants = listOf(participants, identities.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") })
+            ImportCsv(x, { identities -> participants = listOf(participants, identities.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") }, keepDuplicates = true)
         }
         SectionTitle("Event code blocks")
         val blockCounts = listOf("Add later", "One block", "Two blocks")
@@ -107,7 +116,7 @@ internal fun EventForm(event: JsonElement?) {
         listOf(first, second).take(blocks).forEachIndexed { index, draft ->
             key(index) { CodeBlockEditor(draft, index + 1, stripe) }
         }
-        if (blocks == 2) Segments(listOf("one", "all"), settings["claimMode"].ifBlank { "one" },
+        if (blocks == 2 && !perEntry) Segments(listOf("one", "all"), settings["claimMode"].ifBlank { "one" },
             { if (it == "all") "Claim both" else "Pick one" }) {
             settings["claimMode"] = it
         }
@@ -130,7 +139,8 @@ internal fun EventForm(event: JsonElement?) {
             notice = "Event saved."
         } else {
             val newId = createdId ?: backend.mutate("events:create", payload + args(
-                "claimMode" to if (blocks == 2 && settings["claimMode"] == "all") "all" else "one",
+                "claimMode" to if (!perEntry && blocks == 2 && settings["claimMode"] == "all") "all" else "one",
+                "countDuplicateEntries" to true.takeIf { perEntry },
                 "adminEmails" to splitAddresses(organizerEmails),
                 "codeBlocks" to listOf(first, second).take(blocks).map { it.payload(stripe.value) },
             )).text("id").also {
@@ -139,7 +149,7 @@ internal fun EventForm(event: JsonElement?) {
                 notice = "Event created."
             }
             if (!dynamic) {
-                val remaining = splitAddresses(participants).toMutableList()
+                val remaining = splitAddresses(participants, keepDuplicates = perEntry).toMutableList()
                 while (remaining.isNotEmpty()) {
                     val group = remaining.take(500)
                     backend.mutate("emails:add", args("eventId" to newId, "emails" to group))

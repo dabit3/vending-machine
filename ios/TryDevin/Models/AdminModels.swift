@@ -79,6 +79,7 @@ struct EventEmailsSummary: Codable, Equatable, Sendable {
 struct ParticipantRow: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let email: String
+    let entryCount: Int?
     let name: String?
     let blockedAt: Double?
     let cooldownWaivedAt: Double?
@@ -87,7 +88,7 @@ struct ParticipantRow: Codable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case email, name, blockedAt, cooldownWaivedAt, claimedCode, claimedAt
+        case email, entryCount, name, blockedAt, cooldownWaivedAt, claimedCode, claimedAt
     }
 }
 
@@ -152,6 +153,7 @@ struct AccessRequestItem: Codable, Identifiable, Equatable, Sendable {
 struct FlaggedEmailItem: Codable, Identifiable, Equatable, Sendable {
     let id: String
     let email: String
+    let entryCount: Int?
     let matchedEvents: [MatchedEvent]?
     let otherMatchCount: Int?
     let claimCount: Int?
@@ -164,7 +166,7 @@ struct FlaggedEmailItem: Codable, Identifiable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case email, matchedEvents, otherMatchCount, claimCount
+        case email, entryCount, matchedEvents, otherMatchCount, claimCount
     }
 }
 
