@@ -14,6 +14,7 @@ struct NewEventView: View {
     @State private var adminNote: String = ""
     @State private var identity: EventIdentity = .email
     @State private var claimMode: ClaimMode = .one
+    @State private var countDuplicateEntries = false
     @State private var dynamic: Bool = false
     @State private var allowedDomainsText: String = ""
     @State private var instructionPreset: String = "pro"
@@ -28,6 +29,14 @@ struct NewEventView: View {
         df.dateFormat = "yyyy-MM-dd"
         return df
     }()
+
+    private var listOnly: Bool {
+        !dynamic && (identity == .x || allowedDomainsText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    private var perEntry: Bool {
+        appState.adminAccess.isGlobalAdmin && listOnly && countDuplicateEntries
+    }
 
     var body: some View {
         Form {
@@ -70,9 +79,16 @@ struct NewEventView: View {
                     Text("X handle").tag(EventIdentity.x)
                 }
 
-                Picker("Claim mode", selection: $claimMode) {
-                    Text("One code per attendee").tag(ClaimMode.one)
-                    Text("All code blocks").tag(ClaimMode.all)
+                if appState.adminAccess.isGlobalAdmin && listOnly {
+                    Toggle("Give one code per list entry", isOn: $countDuplicateEntries)
+                }
+                if perEntry {
+                    Text("Each repeated email or X handle earns another code in the same claim.")
+                } else {
+                    Picker("Claim mode", selection: $claimMode) {
+                        Text("One code per attendee").tag(ClaimMode.one)
+                        Text("All code blocks").tag(ClaimMode.all)
+                    }
                 }
 
                 Toggle("Dynamic (anyone can self-claim)", isOn: $dynamic)
@@ -135,10 +151,11 @@ struct NewEventView: View {
             "slug": .string(TryDevinFormatters.slugify(slug)),
             "eventDate": .string(Self.isoDateFormatter.string(from: eventDate)),
             "identity": .string(identity.rawValue),
-            "claimMode": .string(claimMode.rawValue),
+            "claimMode": .string(perEntry ? ClaimMode.one.rawValue : claimMode.rawValue),
             "dynamic": .bool(dynamic),
         ]
 
+        if perEntry { args["countDuplicateEntries"] = .bool(true) }
         if hasEndDate {
             args["eventEndDate"] = .string(Self.isoDateFormatter.string(from: eventEndDate))
         }
@@ -153,7 +170,7 @@ struct NewEventView: View {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter { !$0.isEmpty }
-        if !domains.isEmpty {
+        if identity == .email && !domains.isEmpty {
             args["allowedDomains"] = .array(domains.map { .string($0) })
         }
 

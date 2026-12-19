@@ -25,7 +25,7 @@ private const val MAX_IMPORT_BYTES = 16 * 1024 * 1024
 private const val XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 @Composable
-internal fun ImportCsv(xHandles: Boolean, onRows: (List<String>) -> Unit, codes: Boolean = false) {
+internal fun ImportCsv(xHandles: Boolean, onRows: (List<String>) -> Unit, codes: Boolean = false, keepDuplicates: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var notice by remember { mutableStateOf("") }
@@ -42,7 +42,8 @@ internal fun ImportCsv(xHandles: Boolean, onRows: (List<String>) -> Unit, codes:
                         val sheets = if (content.size >= 2 && content[0] == 0x50.toByte() && content[1] == 0x4b.toByte()) {
                             excelSheets(content.inputStream(), firstOnly = codes)
                         } else listOf(csvRows(content.toString(Charsets.UTF_8).removePrefix("\uFEFF")))
-                        sheets.flatMap { rows -> extractImport(rows, xHandles, codes) }.distinct()
+                        val entries = sheets.flatMap { rows -> extractImport(rows, xHandles, codes, keepDuplicates) }
+                        if (keepDuplicates && !codes) entries else entries.distinct()
                     }
                 }
                 error = result.isEmpty()
@@ -129,7 +130,7 @@ internal fun csvRows(text: String): List<List<String>> {
     return rows
 }
 
-internal fun extractImport(rows: List<List<String>>, xHandles: Boolean, codes: Boolean): List<String> {
+internal fun extractImport(rows: List<List<String>>, xHandles: Boolean, codes: Boolean, keepDuplicates: Boolean = false): List<String> {
     if (rows.isEmpty()) return emptyList()
     if (codes) {
         val header = rows.first().indexOfFirst { it.trim().matches(Regex("[\\w\\s]*codes?", RegexOption.IGNORE_CASE)) }
@@ -139,19 +140,25 @@ internal fun extractImport(rows: List<List<String>>, xHandles: Boolean, codes: B
     }
     if (!xHandles) {
         val pattern = Regex("[^\\s@,;<>\"'()\\[\\]{}]+@[^\\s@,;<>\"'()\\[\\]{}]+\\.[^\\s@,;<>\"'()\\[\\]{}]+")
-        return rows.flatten().flatMap { cell ->
-            pattern.findAll(cell).map { it.value.lowercase(Locale.ROOT).trimEnd('.') }.toList()
-        }.filter { it.substringAfter('@').contains('.') }.distinct()
+        val emails = rows.flatMap { row ->
+            row.flatMap { cell ->
+                pattern.findAll(cell).map { it.value.lowercase(Locale.ROOT).trimEnd('.') }.toList()
+            }.filter { it.substringAfter('@').contains('.') }.distinct()
+        }
+        return if (keepDuplicates) emails else emails.distinct()
     }
     val header = rows.first().indexOfFirst { it.trim().matches(Regex("(?:x|twitter|(?:(?:x|twitter)[\\s_-]*)?(?:handles?|usernames?))", RegexOption.IGNORE_CASE)) }
     val token = Regex("(?:https?://)?(?:www\\.)?(?:x|twitter)\\.com/@?[a-z0-9_]{1,15}(?!\\w)|(?<![\\w.])@[a-z0-9_]{1,15}(?!\\w)", RegexOption.IGNORE_CASE)
-    val candidates = if (header >= 0) rows.drop(1).mapNotNull { it.getOrNull(header) } else rows.flatten().mapNotNull { token.find(it)?.value }
-    return candidates.mapNotNull { raw ->
-        val name = raw.trim().lowercase(Locale.ROOT)
-            .replaceFirst(Regex("^(?:https?://)?(?:www\\.)?(?:x|twitter)\\.com/"), "")
-            .takeWhile { it !in "/?#" }.trimStart('@')
-        if (name.matches(Regex("[a-zA-Z0-9_]{1,15}"))) "@${name.lowercase(Locale.ROOT)}" else null
-    }.distinct()
+    val handles = rows.drop(if (header >= 0) 1 else 0).flatMap { row ->
+        val candidates = if (header >= 0) listOfNotNull(row.getOrNull(header)) else row.mapNotNull { token.find(it)?.value }
+        candidates.mapNotNull { raw ->
+            val name = raw.trim().lowercase(Locale.ROOT)
+                .replaceFirst(Regex("^(?:https?://)?(?:www\\.)?(?:x|twitter)\\.com/"), "")
+                .takeWhile { it !in "/?#" }.trimStart('@')
+            if (name.matches(Regex("[a-z0-9_]{1,15}"))) "@$name" else null
+        }.distinct()
+    }
+    return if (keepDuplicates) handles else handles.distinct()
 }
 
 private fun InputStream.readLimited(limit: Int): ByteArray {

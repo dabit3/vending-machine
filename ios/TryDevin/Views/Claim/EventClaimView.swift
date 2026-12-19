@@ -239,17 +239,23 @@ struct EventClaimView: View {
                     onCopy: { _ in appState.showToast("Code copied", kind: .success) }
                 )
 
-                if let pending = eligibility.pendingTypes, !pending.isEmpty {
+                let pending = eligibility.pendingTypes ?? []
+                let extra = eligibility.pendingEntries ?? 0
+                if extra > 0 || !pending.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         EyebrowText(text: "More codes available")
-                        Text("New code blocks were added to this event: \(pending.joined(separator: ", ")).")
-                            .font(.subheadline)
-                            .foregroundStyle(PaperTheme.mutedForeground)
+                        if !pending.isEmpty {
+                            Text("New code blocks were added to this event: \(pending.joined(separator: ", ")).")
+                                .font(.subheadline)
+                                .foregroundStyle(PaperTheme.mutedForeground)
+                        }
                         Button {
                             Task { await performClaim(event: event) }
                         } label: {
                             if busy {
                                 ProgressView().tint(PaperTheme.brandForeground)
+                            } else if extra > 0 {
+                                Text("Claim \(extra) more \(extra == 1 ? "code" : "codes")")
                             } else {
                                 Text("Claim remaining codes")
                             }
@@ -391,6 +397,8 @@ struct EventClaimView: View {
                 } label: {
                     if busy {
                         ProgressView().tint(PaperTheme.brandForeground)
+                    } else if let entries = eligibility.entryCount, entries > 1 {
+                        Label("Claim \(entries) codes", systemImage: "sparkles")
                     } else {
                         Label(
                             event.claimMode == .all && event.codeTypes.count > 1 ? "Claim all codes" : "Claim your code",
@@ -651,6 +659,10 @@ struct EventClaimView: View {
 
             let elig: EligibilityResult = try await appState.convex.query("claims:eligibility", args: eligArgs)
             eligibility = elig
+            if !preview {
+                receiptCodes = nil
+                receiptEmailedTo = nil
+            }
 
             if elig.reason == "not_listed" {
                 waitlistStatus = try? await appState.convex.query(
@@ -694,7 +706,7 @@ struct EventClaimView: View {
         defer { busy = false }
 
         var args: [String: JSONValue] = ["slug": .string(event.slug)]
-        if let type = selectedCodeType, event.claimMode == .one, !type.isEmpty {
+        if let type = selectedCodeType, event.claimMode == .one, !type.isEmpty, (eligibility?.pendingEntries ?? 0) == 0 {
             args["codeType"] = .string(type)
         }
         let trimmedName = dynamicName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -711,7 +723,7 @@ struct EventClaimView: View {
                 receiptCodes = res.allCodes
                 receiptEmailedTo = res.emailedTo
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
-                appState.showToast("Code claimed!", kind: .success)
+                appState.showToast(res.allCodes.count > 1 ? "Codes claimed!" : "Code claimed!", kind: .success)
             } else {
                 errorMessage = res.error ?? "Could not claim code."
             }

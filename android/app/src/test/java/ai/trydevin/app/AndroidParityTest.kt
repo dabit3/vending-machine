@@ -11,6 +11,20 @@ import kotlinx.serialization.json.Json
 
 class AndroidParityTest {
     @Test
+    fun listGiveawaysKeepRepeatedParticipantsButNotDuplicateColumnsOrCodes() {
+        val pasted = List(10) { "@winner" }.joinToString("\n")
+        assertEquals(10, splitAddresses(pasted, keepDuplicates = true).size)
+        assertEquals(1, splitAddresses(pasted).size)
+        val emails = List(10) { listOf("winner@example.com", "WINNER@example.com") }
+        assertEquals(10, extractImport(emails, false, false, keepDuplicates = true).size)
+        assertEquals(1, extractImport(emails, false, false).size)
+        val handles = listOf(listOf("handle"), listOf("@winner"), listOf("x.com/Winner"))
+        assertEquals(listOf("@winner", "@winner"), extractImport(handles, true, false, keepDuplicates = true))
+        assertEquals(listOf("@winner"), extractImport(handles, true, false))
+        assertEquals(listOf("A"), extractImport(List(2) { listOf("A") }, false, true, keepDuplicates = true))
+    }
+
+    @Test
     fun designPaletteKeepsTextLegibleInBothThemes() {
         fun contrast(first: Color, second: Color): Float {
             val values = listOf(first.luminance(), second.luminance()).sorted()

@@ -272,6 +272,10 @@ struct ManageEventView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 EyebrowText(text: "Add eligible \(event.identity == .x ? "X handles" : "emails")")
+                if event.countDuplicateEntries == true {
+                    Text("Each repeated entry earns another code. Adding the same list again adds more entries.")
+                        .font(.footnote)
+                }
                 TextField("One per line or comma-separated", text: $addEmailsInput, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -294,6 +298,9 @@ struct ManageEventView: View {
                         Text(row.email)
                             .font(.subheadline.weight(.medium))
                         HStack(spacing: 6) {
+                            if let count = row.entryCount, count > 1 {
+                                PaperBadge(text: "\(count) entries", variant: .brand)
+                            }
                             if let name = row.name, !name.isEmpty {
                                 Text(name).font(.caption).foregroundStyle(PaperTheme.mutedDim)
                             }
@@ -440,6 +447,9 @@ struct ManageEventView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(item.email)
                                 .font(.subheadline.weight(.semibold))
+                            if let count = item.entryCount, count > 1 {
+                                PaperBadge(text: "\(count) entries", variant: .brand)
+                            }
                             if let matched = item.matchedEvents, !matched.isEmpty {
                                 Text("Previous: \(matched.map(\.name).joined(separator: ", "))")
                                     .font(.caption)
@@ -626,7 +636,8 @@ struct ManageEventView: View {
                 args: ["eventId": .string(eventId), "emails": .array(list.map { .string($0) })]
             )
             addEmailsInput = ""
-            appState.showToast("Added \(res.added) participant(s)", kind: .success)
+            let unit = event?.countDuplicateEntries == true ? "entries" : "participant(s)"
+            appState.showToast("Added \(res.added) \(unit)", kind: .success)
             await loadAll()
         } catch {
             appState.showToast(error.localizedDescription, kind: .error)
@@ -740,8 +751,12 @@ private struct EditEventSheet: View {
                 }
 
                 Section("Eligibility") {
-                    Toggle("Dynamic (anyone can self-claim)", isOn: $dynamic)
-                    if event.identity == .email && !dynamic {
+                    if event.countDuplicateEntries == true {
+                        Text("One code per list entry")
+                    } else {
+                        Toggle("Dynamic (anyone can self-claim)", isOn: $dynamic)
+                    }
+                    if event.countDuplicateEntries != true && event.identity == .email && !dynamic {
                         TextField("Allowed domains (comma-separated)", text: $allowedDomainsText)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

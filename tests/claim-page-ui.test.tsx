@@ -35,6 +35,8 @@ type MockEligibility = {
   eligible: true;
   identity: string;
   instructionsViewed: boolean;
+  entryCount?: number;
+  pendingEntries?: number;
   claimed?: MockClaimedCode;
   claimedCodes?: MockClaimedCode[];
 };
@@ -123,6 +125,22 @@ test("after reading instructions, multi-choice events let the attendee choose an
   expect(html).toContain("Dispense my code");
   expect(html).toContain("Redemption steps");
   expect(html).not.toContain("Before choosing your code");
+});
+
+test("a winner sees the full prize before claiming and every code on the receipt", () => {
+  state.event!.codeTypes = [""];
+  state.eligibility!.instructionsViewed = true;
+  state.eligibility!.entryCount = 10;
+  const before = renderToStaticMarkup(<ClaimPage slug="launch" />);
+  expect(before).toContain("Dispense my 10 codes");
+  const codes = Array.from({ length: 10 }, (_, i) => ({ code: `TEST-CODE-${i}` }));
+  state.eligibility!.claimed = codes[0];
+  state.eligibility!.claimedCodes = codes;
+  const receipt = renderToStaticMarkup(<ClaimPage slug="launch" />);
+  for (const { code } of codes) expect(receipt).toContain(code);
+  expect(receipt).not.toContain("Dispense my");
+  state.eligibility!.pendingEntries = 2;
+  expect(renderToStaticMarkup(<ClaimPage slug="launch" />)).toContain("Claim 2 more codes");
 });
 
 test("single-code events keep the one-step read-and-dispense flow", () => {

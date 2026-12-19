@@ -43,6 +43,7 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
     val id = event.text("_id")
     val base = args("eventId" to id)
     val dynamic = event.flag("dynamic") || event.items("allowedDomains").isNotEmpty()
+    val perEntry = event.flag("countDuplicateEntries")
     val x = event.text("identity") == "x"
     var retry by remember { mutableStateOf(0) }
     val summary by query("emails:summary", base, retry = retry)
@@ -50,6 +51,7 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
     SectionTitle(if (dynamic) "Claimants" else "Attendee list")
     QueryContent(summary, { retry++ }) { stats ->
         Text("${stats.count("total")} attendees · ${stats.count("claimed")} claimed · ${stats.count("unclaimed")} unclaimed")
+        if (perEntry) Text("${stats.count("totalEntries")} entries. Repeated uploads add more codes.")
     }
     Segments(listOf("Attendees", "Flagged", "Cooldowns", "Blacklist hits"), tab, { it }) { tab = it }
     key(tab) {
@@ -66,9 +68,10 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
                 if (!dynamic) Panel {
                     val label = if (x) "X handles" else "Email addresses"
                     Field(label, input, { input = it }, true)
-                    ImportCsv(x, { rows -> input = listOf(input, rows.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") })
-                    Operation("Add attendees", splitAddresses(input).isNotEmpty()) {
-                        val remaining = splitAddresses(input).toMutableList()
+                    ImportCsv(x, { rows -> input = listOf(input, rows.joinToString("\n")).filter(String::isNotBlank).joinToString("\n") }, keepDuplicates = perEntry)
+                    val entries = splitAddresses(input, keepDuplicates = perEntry)
+                    Operation("Add attendees", entries.isNotEmpty()) {
+                        val remaining = entries.toMutableList()
                         var added = 0
                         var flagged = 0
                         while (remaining.isNotEmpty()) {
@@ -113,9 +116,11 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
                 }
                 ExportCsv("${event.text("slug")}-attendees.csv", "Export attendees") {
                     listOf(listOf(if (x) "X handle" else "email", "name", "claimed", "codes")) +
-                        backend.collectPages("emails:listPage", base).map {
-                            listOf(it.text("email"), it.text("name"), it.flag("claimed").toString(),
-                                it.items("claimedCodes").joinToString(" ") { code -> code.asText() })
+                        backend.collectPages("emails:listPage", base).flatMap { row ->
+                            List(row.count("entryCount").coerceAtLeast(1)) {
+                                listOf(row.text("email"), row.text("name"), row.flag("claimed").toString(),
+                                    row.items("claimedCodes").joinToString(" ") { code -> code.asText() })
+                            }
                         }
                 }
             }
@@ -130,6 +135,7 @@ private fun AttendeeRow(eventId: String, row: JsonElement) {
     val email = row.text("email")
     Panel {
         Text(email, style = MaterialTheme.typography.titleMedium)
+        if (row.count("entryCount") > 1) Text("${row.count("entryCount")} entries")
         if (row.text("name").isNotBlank()) Text(row.text("name"))
         Text(if (row.flag("blocked")) "Blocked" else if (row.flag("claimed")) "Claimed" else "Unclaimed")
         row.items("claimedCodes").forEach { Text(it.asText()) }
@@ -183,6 +189,7 @@ private fun FlaggedEntries(id: String) {
             key(row.text("_id")) {
                 Panel {
                     Text(row.text("email"), style = MaterialTheme.typography.titleMedium)
+                    if (row.count("entryCount") > 1) Text("${row.count("entryCount")} entries")
                     Text("${row.count("claimCount")} prior claims")
                     val matches = row.items("matchedEvents").joinToString { it.text("name") }
                     if (matches.isNotBlank()) Text("Also listed at $matches")

@@ -17,6 +17,7 @@ import StripeCodeStudio from "../components/StripeCodeStudio";
 import { StripeGenerationFields } from "../components/StripeGenerationFields";
 import { emptyStripeForm } from "../lib/stripe-form";
 import NewCodeBlockPage from "../app/admin/codes/new/page";
+import NewEventPage from "../app/admin/events/new/page";
 import { openSavedPreview, PreviewClaimButton } from "../components/ManageEvent";
 
 const state = vi.hoisted(() => ({
@@ -603,6 +604,18 @@ test("dynamic warning is hidden until the box is ticked and spells out the conse
   expect(warning).toContain("Warning: anyone with the link can take a code");
   expect(warning).toContain("skip the eligible-email list");
   expect(warning).not.toContain("home page");
+});
+
+test("only system admins see the unchecked one-code-per-entry option on new events", async () => {
+  const page = await NewEventPage({ searchParams: Promise.resolve({}) });
+  expect(renderToStaticMarkup(page)).not.toContain("Give one code per list entry");
+  state.global = true;
+  const html = renderToStaticMarkup(page);
+  expect(html).toContain("Give one code per list entry");
+  expect(html).toContain("10 distinct codes in one claim");
+  const checkbox = html.match(/<input[^>]*id="event-count-duplicates"[^>]*>/)?.[0];
+  expect(checkbox).toContain('type="checkbox"');
+  expect(checkbox).not.toContain("checked");
 });
 
 test("new event organizers are a final optional section beside the create action", () => {

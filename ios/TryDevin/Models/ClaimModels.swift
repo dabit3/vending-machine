@@ -29,6 +29,8 @@ struct EligibilityResult: Codable, Equatable, Sendable {
     let claimed: ClaimedCode?
     let claimedCodes: [ClaimedCode]?
     let pendingTypes: [String]?
+    let entryCount: Int?
+    let pendingEntries: Int?
     let cooldown: CooldownInfo?
     let preview: Bool?
     let previewCodes: [PreviewCodeOption]?

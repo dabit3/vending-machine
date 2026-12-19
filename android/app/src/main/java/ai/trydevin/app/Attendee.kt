@@ -200,10 +200,18 @@ private fun ClaimEvent(slug: String) {
                 }
             }
             val access = eligibility.value
-            val claims = result.items("codes").ifEmpty { access.items("claimedCodes") }
+            val saved = access.items("claimedCodes")
                 .ifEmpty { listOfNotNull(access.field("claimed")?.takeIf { it.exists() }) }
+            val latest = result.items("codes")
+            val claims = if (latest.size > saved.size) latest else saved
             if (claims.isNotEmpty()) {
                 Receipt(claims, event.text("claimInstructions"), result.text("emailedTo"))
+                val pending = access.count("pendingEntries")
+                if (pending > 0 && claims.size == saved.size && backend.signedIn && !preview) {
+                    Operation("Claim $pending more ${if (pending == 1) "code" else "codes"}") {
+                        result = backend.mutate("claims:claim", args("slug" to slug)).requireSuccess()
+                    }
+                }
                 Button({ nav.root(Screen.MyCodes) }) { Text("My codes") }
             } else if (result.flag("ok") && result.text("email").isNotBlank()) {
                 MessageBox("Check your inbox. Your code was sent to ${result.text("email")}.")
@@ -263,8 +271,10 @@ private fun ClaimEvent(slug: String) {
                                 val mustChoose = !getsAll && types.size > 1
                                 val firstAction = claimInstructionAction(instructions, instructionsRead || status.flag("instructionsViewed"), mustChoose)
                                 val selfEnrolling = event.flag("dynamic") || domain
+                                val entries = status.count("entryCount")
                                 val welcome = if (selfEnrolling) "You're in." else "You're on the list."
                                 if (preview) MessageBox("Attendee preview: no code will be dispensed.")
+                                if (entries > 1) Text("You can claim $entries codes at once.")
                                 if (firstAction == ClaimInstructionAction.ReadBeforeChoosing) {
                                     if (content.isNotBlank()) Markdown(content)
                                     else Text("$welcome Before choosing your code, take a moment to read how to redeem it.")
@@ -273,7 +283,7 @@ private fun ClaimEvent(slug: String) {
                                     val withInstructions = firstAction == ClaimInstructionAction.DispenseAndRead
                                     if ((withInstructions || instructions.isBlank()) && content.isNotBlank()) Markdown(content)
                                     else if (withInstructions) {
-                                        Text("$welcome Your ${if (getsAll) "codes are" else "code is"} dispensed as soon as you open the redemption steps.")
+                                        Text("$welcome Your ${if (getsAll || entries > 1) "codes are" else "code is"} dispensed as soon as you open the redemption steps.")
                                     }
                                     if (mustChoose) BlockChoices(event, available, chosen, title = "Choose your code type") { selected = it }
                                     if (getsAll) Text("Claim one code from every available block.")
@@ -282,6 +292,7 @@ private fun ClaimEvent(slug: String) {
                                     Operation(
                                         when {
                                             withInstructions -> "Read how to redeem"
+                                            entries > 1 -> "Dispense my $entries codes"
                                             getsAll -> "Dispense my codes"
                                             else -> "Dispense my code"
                                         },

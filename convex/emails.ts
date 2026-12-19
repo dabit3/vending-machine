@@ -37,6 +37,7 @@ export const list = query({
 export type AdminEmailRow = {
   id?: Id<"emails">;
   email: string;
+  entryCount?: number;
   name?: string;
   claimed: boolean;
   claimedCodes: string[];
@@ -74,11 +75,14 @@ export const summary = query({
       .withIndex("by_event", (q) => q.eq("eventId", args.eventId))
       .collect();
     let unclaimed = 0;
+    let totalEntries = 0;
     for (const e of emails) {
       if (!claimedSet.has(e.email)) unclaimed++;
+      totalEntries += e.entryCount ?? 1;
     }
     return {
       total: emails.length,
+      ...(event.countDuplicateEntries ? { totalEntries } : {}),
       claimed: emails.length - unclaimed,
       unclaimed,
     };
@@ -193,6 +197,7 @@ export const listPage = query({
       page.push({
         id: row._id,
         email: row.email,
+        entryCount: row.entryCount,
         name: row.name,
         claimed,
         claimedCodes: claimedRows.map((c) => c.code),
@@ -234,15 +239,17 @@ export const add = mutation({
     let skipped = 0;
     let flagged = 0;
     let blacklisted = 0;
-    const seen = new Set<string>();
-    const legacyBlacklist = await legacyBlacklistedCanonicals(ctx);
+    const entries = new Map<string, number>();
     for (const raw of args.emails) {
       const email = normalizeIdentityKey(identity, raw);
-      if (!email || seen.has(email)) {
+      if (!email || (!event.countDuplicateEntries && entries.has(email))) {
         skipped++;
         continue;
       }
-      seen.add(email);
+      entries.set(email, (entries.get(email) ?? 0) + 1);
+    }
+    const legacyBlacklist = await legacyBlacklistedCanonicals(ctx);
+    for (const [email, count] of entries) {
       if (await isBlacklisted(ctx, email, legacyBlacklist)) {
         await recordBlacklistHit(ctx, args.eventId, email);
         // A pending review flag can never be approved for a blacklisted
@@ -256,7 +263,7 @@ export const add = mutation({
         if (pendingFlag) {
           await ctx.db.delete(pendingFlag._id);
         }
-        blacklisted++;
+        blacklisted += count;
         continue;
       }
       const existing = await ctx.db
@@ -266,7 +273,14 @@ export const add = mutation({
         )
         .unique();
       if (existing) {
-        skipped++;
+        if (event.countDuplicateEntries) {
+          await ctx.db.patch(existing._id, {
+            entryCount: (existing.entryCount ?? 1) + count,
+          });
+          added += count;
+        } else {
+          skipped++;
+        }
         continue;
       }
       // Emails already signed up for other events (exact or canonical alias)
@@ -296,48 +310,44 @@ export const add = mutation({
         if (row.eventId !== args.eventId) matches.set(row._id, row);
       }
       const otherEvents = [...matches.values()];
-      if (otherEvents.length > 0) {
-        const alreadyFlagged = await ctx.db
-          .query("flaggedEmails")
-          .withIndex("by_event_email", (q) =>
-            q.eq("eventId", args.eventId).eq("email", email)
-          )
-          .unique();
-        const matchedEventIds = [...new Set(otherEvents.map((e) => e.eventId))];
-        if (alreadyFlagged) {
-          // Still pending review — refresh the matches so the organizer sees
-          // every event the address appears in, and report as flagged so
-          // callers don't treat it as an ordinary duplicate that can claim.
-          await ctx.db.patch(alreadyFlagged._id, { matchedEventIds });
-          flagged++;
-        } else {
-          await ctx.db.insert("flaggedEmails", {
-            eventId: args.eventId,
-            email,
-            canonicalEmail: canonical,
-            matchedEventIds,
-          });
-          flagged++;
-        }
-        continue;
-      }
-      await ctx.db.insert("emails", {
-        eventId: args.eventId,
-        email,
-        canonicalEmail: canonical,
-      });
-      // A stale review entry (e.g. left over after the matching event was
-      // deleted) is resolved by the address becoming eligible normally.
-      const staleFlag = await ctx.db
+      const pending = await ctx.db
         .query("flaggedEmails")
         .withIndex("by_event_email", (q) =>
           q.eq("eventId", args.eventId).eq("email", email)
         )
         .unique();
-      if (staleFlag) {
-        await ctx.db.delete(staleFlag._id);
+      const entryCount = event.countDuplicateEntries
+        ? count + (pending?.entryCount ?? 0)
+        : undefined;
+      if (otherEvents.length > 0) {
+        const matchedEventIds = [...new Set(otherEvents.map((e) => e.eventId))];
+        if (pending) {
+          // Still pending review — refresh the matches so the organizer sees
+          // every event the address appears in, and report as flagged so
+          // callers don't treat it as an ordinary duplicate that can claim.
+          await ctx.db.patch(pending._id, { matchedEventIds, entryCount });
+        } else {
+          await ctx.db.insert("flaggedEmails", {
+            eventId: args.eventId,
+            email,
+            entryCount,
+            canonicalEmail: canonical,
+            matchedEventIds,
+          });
+        }
+        flagged += count;
+        continue;
       }
-      added++;
+      await ctx.db.insert("emails", {
+        eventId: args.eventId,
+        email,
+        entryCount,
+        canonicalEmail: canonical,
+      });
+      // A stale review entry (e.g. left over after the matching event was
+      // deleted) is resolved by the address becoming eligible normally.
+      if (pending) await ctx.db.delete(pending._id);
+      added += count;
     }
     return { added, skipped, flagged, blacklisted };
   },
@@ -549,6 +559,7 @@ export const listFlagged = query({
       entries.push({
         _id: f._id,
         email: f.email,
+        ...(f.entryCount ? { entryCount: f.entryCount } : {}),
         matchedEvents,
         otherMatchCount,
         claimCount,
@@ -585,6 +596,7 @@ export const approveFlagged = mutation({
       await ctx.db.insert("emails", {
         eventId: flagged.eventId,
         email: flagged.email,
+        entryCount: flagged.entryCount,
         canonicalEmail: canonicalIdentityKey(flagged.email),
         ...(waiveCooldown
           ? {

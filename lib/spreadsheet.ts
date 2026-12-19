@@ -42,22 +42,21 @@ const EMAIL_RE = /[^\s@,;<>"'()[\]{}]+@[^\s@,;<>"'()[\]{}]+\.[^\s@,;<>"'()[\]{}]
 // Scan every cell for email-shaped values, so any column layout works
 // (headers, extra columns, "Name <email@x.com>" cells, or several
 // addresses in one cell).
-export function extractEmails(rows: string[][]): string[] {
-  const seen = new Set<string>();
+export function extractEmails(rows: string[][], keepDuplicates = false): string[] {
   const emails: string[] = [];
   for (const row of rows) {
+    // One spreadsheet row is one entry, even with a confirmation column.
+    const inRow = new Set<string>();
     for (const cell of row) {
       for (const match of cell.matchAll(EMAIL_RE)) {
         const email = match[0].toLowerCase().replace(/\.+$/, "");
         if (!email.includes(".", email.indexOf("@"))) continue;
-        if (!seen.has(email)) {
-          seen.add(email);
-          emails.push(email);
-        }
+        inRow.add(email);
       }
     }
+    for (const email of inRow) emails.push(email);
   }
-  return emails;
+  return keepDuplicates ? emails : [...new Set(emails)];
 }
 
 const HANDLE_HEADER_RE =
@@ -69,29 +68,27 @@ const HANDLE_TOKEN_RE =
 // (optionally "x handle", "twitter username", ...) when there is one; its
 // cells may omit the "@". Otherwise scan every cell for an "@handle" or
 // x.com/twitter.com profile URL.
-export function extractXHandles(rows: string[][]): string[] {
-  const seen = new Set<string>();
+export function extractXHandles(rows: string[][], keepDuplicates = false): string[] {
   const handles: string[] = [];
-  const push = (raw: string) => {
-    const handle = normalizeXHandle(raw);
-    if (handle && !seen.has(handle)) {
-      seen.add(handle);
-      handles.push(handle);
-    }
-  };
   const headerIndex =
     rows[0]?.findIndex((cell) => HANDLE_HEADER_RE.test(cell.trim())) ?? -1;
   if (headerIndex !== -1) {
-    for (const row of rows.slice(1)) push(row[headerIndex] ?? "");
-    return handles;
-  }
-  for (const row of rows) {
-    for (const cell of row) {
-      const match = cell.match(HANDLE_TOKEN_RE);
-      if (match) push(match[0]);
+    for (const row of rows.slice(1)) {
+      const handle = normalizeXHandle(row[headerIndex] ?? "");
+      if (handle) handles.push(handle);
+    }
+  } else {
+    for (const row of rows) {
+      const inRow = new Set<string>();
+      for (const cell of row) {
+        const match = cell.match(HANDLE_TOKEN_RE);
+        const handle = match && normalizeXHandle(match[0]);
+        if (handle) inRow.add(handle);
+      }
+      for (const handle of inRow) handles.push(handle);
     }
   }
-  return handles;
+  return keepDuplicates ? handles : [...new Set(handles)];
 }
 
 // Prefer a column whose header is named like "code"; otherwise use the first
@@ -144,24 +141,22 @@ function toStringRows(data: SheetCell[][]): string[][] {
 // sheet named like "codes" if one exists, otherwise the first sheet.
 export async function fileToItems(
   file: File,
-  kind: ImportKind
+  kind: ImportKind,
+  keepDuplicates = false
 ): Promise<string[]> {
   const extractAttendees = kind === "handles" ? extractXHandles : extractEmails;
   if (!isXlsx(file)) {
     const rows = parseCsv(await file.text());
-    return kind === "codes" ? extractCodes(rows) : extractAttendees(rows);
+    return kind === "codes" ? extractCodes(rows) : extractAttendees(rows, keepDuplicates);
   }
   const { default: readXlsxFile } = await import("read-excel-file/browser");
   const sheets = await readXlsxFile(file);
   if (kind !== "codes") {
     // Each worksheet has its own header row, so extract per sheet.
-    return Array.from(
-      new Set(
-        sheets.flatMap((sheet) =>
-          extractAttendees(toStringRows(sheet.data as SheetCell[][]))
-        )
-      )
+    const attendees = sheets.flatMap((sheet) =>
+      extractAttendees(toStringRows(sheet.data as SheetCell[][]), true)
     );
+    return keepDuplicates ? attendees : [...new Set(attendees)];
   }
   const codeSheet =
     sheets.find((sheet) => /codes?/i.test(sheet.sheet)) ?? sheets[0];
