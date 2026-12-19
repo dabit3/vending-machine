@@ -6,6 +6,8 @@ Live app: https://trydevin.ai
 
 Dispense credit codes to event participants (hackathons, conferences, meetups). Admins create events with a list of eligible emails and a pool of unique codes; attendees visit the event's URL (e.g. `/hackathon-1`), enter their email, and receive a code if their email is on the list.
 
+Try Devin is **web-only**, including mobile browsers and the installable progressive web app (PWA). The [native Android and iOS apps](archive/) are archived and no longer receive updates.
+
 ## Stack
 
 - [Next.js](https://nextjs.org) (App Router) — deployed on Vercel
