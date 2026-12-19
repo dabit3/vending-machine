@@ -1,10 +1,12 @@
-# Try Devin for Android
+# Try Devin for Android (archived)
+
+These notes describe the [archived client](../README.md). They are not part of the web development workflow.
 
 Native Kotlin and Jetpack Compose app. It uses the existing Convex functions and Clerk's native Android SDK; it does not run the web app in a WebView.
 
 ## Build and run
 
-Install JDK 17 and the Android SDK with platform 36, build-tools, and platform-tools. Set `ANDROID_HOME` or set `sdk.dir` in an untracked `android/local.properties` file. From `android/`:
+Install JDK 17 and the Android SDK with platform 36, build-tools, and platform-tools. Set `ANDROID_HOME` or set `sdk.dir` in an untracked `local.properties` file. From this directory:
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
@@ -34,13 +36,11 @@ HTTPS links from `trydevin.ai` can be pasted on Home or scanned in the app. Andr
 adb shell am start -a android.intent.action.VIEW -d https://trydevin.ai/get-started -n ai.trydevin.app/.MainActivity
 ```
 
-## Parity checklist
+## Historical web coverage
 
-Android's shared Compose theme lives in `Design.kt` and `Ui.kt`. Mirror the web's paper palette, blue accents and corner radii from `app/globals.css` there. Android bundles IBM Plex Mono from the web and uses Inter as an open-license substitute for General Sans; Fontshare permits embedding General Sans but not redistribution of the raw font through a public source repository. Font licenses are in `app/src/main/res/raw/`.
+Android's shared Compose theme lives in `Design.kt` and `Ui.kt`. Android bundles IBM Plex Mono from the web and uses Inter as an open-license substitute for General Sans; Fontshare permits embedding General Sans but not redistribution of the raw font through a public source repository. Font licenses are in `app/src/main/res/raw/`.
 
-When a web route, public backend contract, branding, or claim rule changes, review this table, update both native apps in the same change or linked follow-ups, and run the applicable attendee and admin smoke tests against a test deployment. This checklist is not automated enforcement.
-
-| Web routes | Android surface to review |
+| Web routes | Archived Android surface |
 | --- | --- |
 | `/`, `/sign-in`, `/sign-up` | Home, eligible/starred/managed lists, QR scan, Clerk account and theme menu |
 | `/[slug]`, `/[slug]/qr` | Event eligibility, Markdown, email/X/domain claims, one/all blocks, QR display |

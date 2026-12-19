@@ -10,6 +10,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 Important - do not test locally with chromium / playright unless I specifically ask you to.
 
+## Platform scope
+
+Work only on the web app (including mobile browsers and the PWA) and its supporting backend. The native Android and iOS apps in `archive/` are frozen. Do not update, build, test, or require parity with them unless explicitly asked to resume native development.
+
 ## Branding
 
 - The app name is **Try Devin**, and its public domain is `https://trydevin.ai`.
