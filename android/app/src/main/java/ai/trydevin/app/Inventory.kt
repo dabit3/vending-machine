@@ -116,15 +116,22 @@ internal fun AttendeeInventory(event: JsonElement, global: Boolean) {
                 }
                 ExportCsv("${event.text("slug")}-attendees.csv", "Export attendees") {
                     listOf(listOf(if (x) "X handle" else "email", "name", "claimed", "codes")) +
-                        backend.collectPages("emails:listPage", base).flatMap { row ->
-                            List(row.count("entryCount").coerceAtLeast(1)) {
-                                listOf(row.text("email"), row.text("name"), row.flag("claimed").toString(),
-                                    row.items("claimedCodes").joinToString(" ") { code -> code.asText() })
-                            }
-                        }
+                        backend.collectPages("emails:listPage", base).flatMap(::attendeeExportRows)
                 }
             }
         }
+    }
+}
+
+internal fun attendeeExportRows(row: JsonElement): List<List<String>> {
+    val email = row.text("email")
+    val name = row.text("name")
+    val entries = row.count("entryCount").coerceAtLeast(1)
+    val codes = row.items("claimedCodes").map { it.asText() }
+    return List(entries) { index ->
+        // Keep all-block claims and any historical codes from a longer list without adding entries.
+        val value = if (index == entries - 1) codes.drop(index).joinToString(" ") else codes.getOrNull(index).orEmpty()
+        listOf(email, name, (index < codes.size).toString(), value)
     }
 }
 
