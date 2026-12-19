@@ -400,16 +400,24 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                 Walk-up claim
               </span>
               <CardTitle className="font-heading text-3xl font-semibold tracking-[-0.02em]">
-                {pending ? "Confirm recipient" : "Dispense a code"}
+                {pending
+                  ? "Confirm recipient"
+                  : event.countDuplicateEntries
+                    ? "Dispense codes"
+                    : "Dispense a code"}
               </CardTitle>
               <CardDescription className="text-base leading-relaxed">
-                {pending
-                  ? byHandle
-                    ? "Double-check the handle — confirming dispenses a real code right away."
-                    : "Double-check the spelling — confirming dispenses a real credit code and emails it immediately."
-                  : byHandle
-                    ? "Enter the attendee's X handle to dispense a code and show a one-time QR pickup page."
-                    : "Enter the attendee's email address to dispense and email their code right away, plus show a one-time QR pickup page."}
+                {event.countDuplicateEntries
+                  ? pending
+                    ? "Double-check the recipient. Confirming dispenses all their remaining codes at once."
+                    : "Each list entry earns a code. For multiple entries, confirm the recipient here or have them sign in on the event page instead of using a self-claim QR."
+                  : pending
+                    ? byHandle
+                      ? "Double-check the handle — confirming dispenses a real code right away."
+                      : "Double-check the spelling — confirming dispenses a real credit code and emails it immediately."
+                    : byHandle
+                      ? "Enter the attendee's X handle to dispense a code and show a one-time QR pickup page."
+                      : "Enter the attendee's email address to dispense and email their code right away, plus show a one-time QR pickup page."}
               </CardDescription>
             </CardHeader>
             <CardContent className="py-(--card-spacing)">
@@ -466,9 +474,11 @@ export default function WalkUpClaim({ slug }: { slug: string }) {
                       ) : (
                         <>
                           <Send data-icon="inline-start" />
-                          {byHandle
-                            ? "Confirm & dispense code"
-                            : "Confirm & send code"}
+                          {event.countDuplicateEntries
+                            ? "Confirm & dispense codes"
+                            : byHandle
+                              ? "Confirm & dispense code"
+                              : "Confirm & send code"}
                         </>
                       )}
                     </Button>

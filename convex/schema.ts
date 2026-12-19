@@ -105,6 +105,8 @@ export default defineSchema({
     // code block: "all" dispenses one code from every open block in a single
     // claim; absent means the attendee picks one block and gets one code.
     claimMode: v.optional(v.literal("all")),
+    // List giveaways: one code per uploaded entry, not per unique attendee.
+    countDuplicateEntries: v.optional(v.boolean()),
     // Distinct code types in this event's pool ("" = unnamed), maintained by
     // codes.add/remove so availability checks don't scan the pool.
     codeTypes: v.optional(v.array(v.string())),
@@ -180,6 +182,8 @@ export default defineSchema({
   emails: defineTable({
     eventId: v.id("events"),
     email: v.string(),
+    // Number of list entries for this identity. Non-list approvals get one.
+    entryCount: v.optional(v.number()),
     // Canonical identity key (strips +tag / Gmail dots) for alias-aware
     // blacklist, duplicate-review, and reservation cleanup lookups.
     canonicalEmail: v.optional(v.string()),
@@ -227,6 +231,7 @@ export default defineSchema({
   flaggedEmails: defineTable({
     eventId: v.id("events"),
     email: v.string(),
+    entryCount: v.optional(v.number()),
     canonicalEmail: v.optional(v.string()),
     matchedEventIds: v.array(v.id("events")),
   })

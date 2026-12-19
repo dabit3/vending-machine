@@ -63,8 +63,11 @@ function openBlocks(event: Doc<"events">): (string | undefined)[] {
     .map((t) => t || undefined);
 }
 
-// Every code the attendee holds from this event, in block order. One code
-// unless the event dispenses one per block.
+function entryCount(event: Doc<"events">, row: Doc<"emails"> | null) {
+  return event.countDuplicateEntries ? (row?.entryCount ?? 1) : 1;
+}
+
+// Every code the attendee holds from this event, in stable receipt order.
 async function claimedHere(
   ctx: QueryCtx | MutationCtx,
   event: Doc<"events">,
@@ -143,6 +146,105 @@ async function describeCode(
     terms: await codeTerms(ctx, code),
     expiresAt: code.expiresAt,
   };
+}
+
+// Select a complete prize from a single block before writing anything.
+async function selectEntryCodes(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  count: number,
+  requestedType: string | undefined,
+  reserved: Doc<"codes">[]
+) {
+  for (const block of openBlocks(event)) {
+    if (requestedType !== undefined && block !== requestedType) continue;
+    const held = reserved.filter((code) => code.codeType === block);
+    if (held.length >= count) return held.slice(0, count);
+    const available = await pickBlockCodes(
+      ctx,
+      event._id,
+      block,
+      Math.random(),
+      count - held.length
+    );
+    if (available.length + held.length === count) return [...held, ...available];
+  }
+  return [];
+}
+
+// Both signed-in and staff-assisted claims use the participant's stored
+// entitlement. The client chooses a block, never the number of codes.
+async function dispenseCodes(
+  ctx: MutationCtx,
+  event: Doc<"events">,
+  key: string,
+  claimedRows: Doc<"codes">[],
+  entries: number,
+  requestedType?: string,
+  userId?: string
+) {
+  const reserved = await reservedFor(ctx, event, key);
+  const dispensed: Doc<"codes">[] = [];
+  if (dispensesAll(event)) {
+    // Each open block pays independently; a sold-out block can be collected later.
+    const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
+    for (const block of openBlocks(event)) {
+      if (have.has(block ?? "")) continue;
+      const next = await nextForBlock(ctx, event, block, reserved);
+      if (!next) continue;
+      have.add(next.codeType ?? "");
+      dispensed.push(next);
+    }
+  } else if (entries > 1) {
+    const outstanding = entries - claimedRows.length;
+    const block = claimedRows[0]?.codeType ?? requestedType;
+    const selection = await selectEntryCodes(
+      ctx, event, outstanding, block, reserved
+    );
+    if (!selection.length) {
+      return {
+        ok: false as const,
+        reason: "out_of_stock" as const,
+        error: `Not enough${block ? ` “${block}”` : ""} codes to dispense your full prize. No new codes were claimed.`,
+      };
+    }
+    dispensed.push(...selection);
+    // A waitlist reservation in a different block is no longer needed.
+    for (const code of reserved) {
+      if (!selection.includes(code)) {
+        await ctx.db.patch(code._id, { reservedFor: undefined });
+      }
+    }
+  } else {
+    const next = reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
+    if (next) dispensed.push(next);
+  }
+  if (!dispensed.length && !claimedRows.length) {
+    return {
+      ok: false as const,
+      reason: "out_of_stock" as const,
+      error:
+        requestedType !== undefined && !dispensesAll(event)
+          ? `All "${requestedType}" codes for this event have been claimed.`
+          : "All codes for this event have been claimed.",
+    };
+  }
+  const patch = {
+    claimedBy: key,
+    claimedByCanonical: canonicalIdentityKey(key),
+    claimedByUserId: userId,
+    claimedAt: Date.now(),
+    reservedFor: undefined,
+  };
+  for (const code of dispensed) await ctx.db.patch(code._id, patch);
+  const rows =
+    dispensed.length === 1 && !claimedRows.length
+      ? dispensed
+      : await claimedHere(ctx, event, key);
+  const codes = await Promise.all(rows.map((c) => describeCode(ctx, event, c)));
+  const newIds = new Set(dispensed.map((c) => c._id));
+  const newCodes = codes.filter((_, i) => newIds.has(rows[i]._id));
+  return { ok: true as const, codes, newCodes };
 }
 
 // Schedules a Resend copy of newly dispensed codes when email delivery is
@@ -300,17 +402,19 @@ export async function nextAvailable(
   if (event.archivedAt !== undefined) return null;
   if (requestedType !== undefined) {
     if (isArchivedType(event, requestedType)) return null;
-    return await pickBlockCode(ctx, event._id, requestedType, cursor);
+    const [hit] = await pickBlockCodes(ctx, event._id, requestedType, cursor, 1);
+    return hit ?? null;
   }
   const archived = event.archivedCodeTypes ?? [];
   if (event.codeTypes) {
     for (const typeKey of event.codeTypes) {
       if (archived.includes(typeKey)) continue;
-      const hit = await pickBlockCode(
+      const [hit] = await pickBlockCodes(
         ctx,
         event._id,
         typeKey || undefined,
-        cursor
+        cursor,
+        1
       );
       if (hit) return hit;
     }
@@ -319,16 +423,15 @@ export async function nextAvailable(
   return await pickAnyCode(ctx, event._id, archived, cursor);
 }
 
-async function pickBlockCode(
+async function pickBlockCodes(
   ctx: QueryCtx | MutationCtx,
   eventId: Id<"events">,
   codeType: string | undefined,
-  cursor: number
-): Promise<Doc<"codes"> | null> {
-  // Taking two rows guarantees forward[0] is strictly below the highest-
-  // claimKey sentinel whenever at least two open codes exist at or above
-  // cursor. If only the sentinel (or nothing) is at or above cursor, wrap
-  // around below cursor and only dispense the sentinel when it is last.
+  cursor: number,
+  count: number
+): Promise<Doc<"codes">[]> {
+  // Read one extra so the highest claimKey (the availability sentinel)
+  // is never dispensed while other open codes remain.
   const forward = await ctx.db
     .query("codes")
     .withIndex("by_event_codeType_claimedBy_claimKey", (q) =>
@@ -340,8 +443,8 @@ async function pickBlockCode(
     )
     .filter(notExpired)
     .filter((q) => q.eq(q.field("reservedFor"), undefined))
-    .take(2);
-  if (forward.length >= 2) return forward[0];
+    .take(count + 1);
+  if (forward.length > count) return forward.slice(0, count);
   const wrapped = await ctx.db
     .query("codes")
     .withIndex("by_event_codeType_claimedBy_claimKey", (q) =>
@@ -353,8 +456,8 @@ async function pickBlockCode(
     )
     .filter(notExpired)
     .filter((q) => q.eq(q.field("reservedFor"), undefined))
-    .first();
-  return wrapped ?? forward[0] ?? null;
+    .take(count - Math.max(0, forward.length - 1));
+  return [...wrapped, ...forward].slice(0, count);
 }
 
 async function pickAnyCode(
@@ -502,6 +605,7 @@ export const eligibility = query({
     const userId = viewer.ok ? viewer.userId : undefined;
     const claimedRows = await claimedHere(ctx, event, key);
     const instructionsViewed = allowed?.instructionsViewedAt !== undefined;
+    const entries = entryCount(event, allowed);
     if (claimedRows.length > 0) {
       const claimedCodes = await Promise.all(
         claimedRows.map((c) => describeCode(ctx, event, c))
@@ -528,6 +632,8 @@ export const eligibility = query({
         claimed: claimedCodes[0],
         claimedCodes,
         pendingTypes,
+        pendingEntries:
+          entries > claimedRows.length ? entries - claimedRows.length : undefined,
       };
     }
     if (await otherIdentityClaimedHere(ctx, event, key, userId)) {
@@ -544,6 +650,7 @@ export const eligibility = query({
       eligible: true as const,
       identity: key,
       instructionsViewed,
+      entryCount: entries > 1 ? entries : undefined,
       cooldown:
         cooldown?.eligibleAt !== undefined
           ? { recent: cooldown.recent, eligibleAt: cooldown.eligibleAt }
@@ -706,7 +813,8 @@ export const claim = mutation({
       return { ok: false as const, error: notEligibleError };
     }
 
-    if (claimedRows.length > 0 && !all) {
+    const entries = entryCount(event, allowed);
+    if (claimedRows.length >= entries && !all) {
       const codes = await Promise.all(
         claimedRows.map((c) => describeCode(ctx, event, c))
       );
@@ -756,100 +864,31 @@ export const claim = mutation({
       ...(name && name !== allowed.name ? { name } : {}),
       ...(firstRead ? { instructionsViewedAt: Date.now() } : {}),
     };
-    const recordClaim = async () => {
-      if (Object.keys(participantPatch).length > 0) {
-        await ctx.db.patch(allowed._id, participantPatch);
-      }
-    };
-
-    const reserved = await reservedFor(ctx, event, key);
-    const recipientEmail =
-      viewer.kind === "email" ? viewer.key : await viewerEmail(ctx);
-
-    if (all) {
-      // One code from every open block the attendee has none from yet. A
-      // block that is out of stock is skipped, not an error: they keep what
-      // is available and can come back for the rest.
-      const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
-      const dispensed: Doc<"codes">[] = [];
-      for (const block of openBlocks(event)) {
-        if (have.has(block ?? "")) continue;
-        const next = await nextForBlock(ctx, event, block, reserved);
-        if (!next) continue;
-        await ctx.db.patch(next._id, {
-          claimedBy: key,
-          claimedByCanonical: canonicalIdentityKey(key),
-          claimedByUserId: userId,
-          claimedAt: Date.now(),
-          reservedFor: undefined,
-        });
-        have.add(next.codeType ?? "");
-        dispensed.push(next);
-      }
-      if (dispensed.length === 0 && claimedRows.length === 0) {
-        return {
-          ok: false as const,
-          error: "All codes for this event have been claimed.",
-        };
-      }
-      await recordClaim();
-      const codes = await Promise.all(
-        (await claimedHere(ctx, event, key)).map((c) =>
-          describeCode(ctx, event, c)
-        )
-      );
-      const dispensedCodes =
-        dispensed.length > 0
-          ? await Promise.all(dispensed.map((c) => describeCode(ctx, event, c)))
-          : [];
-      const emailedTo = await scheduleClaimEmail(
-        ctx,
-        event,
-        recipientEmail,
-        dispensedCodes
-      );
-      return {
-        ok: true as const,
-        ...codes[0],
-        alreadyClaimed: dispensed.length === 0,
-        codes,
-        ...(emailedTo ? { emailedTo } : {}),
-      };
+    const result = await dispenseCodes(
+      ctx,
+      event,
+      key,
+      claimedRows,
+      entries,
+      args.codeType?.trim() || undefined,
+      userId
+    );
+    if (!result.ok) return { ok: false as const, error: result.error };
+    if (Object.keys(participantPatch).length > 0) {
+      await ctx.db.patch(allowed._id, participantPatch);
     }
-
-    const requestedType = args.codeType?.trim() || undefined;
-
-    // A code reserved for this attendee (via waitlist approval) takes priority;
-    // otherwise take any unclaimed code that isn't reserved for someone else.
-    const available =
-      reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
-    if (!available) {
-      return {
-        ok: false as const,
-        error:
-          requestedType !== undefined
-            ? `All "${requestedType}" codes for this event have been claimed.`
-            : "All codes for this event have been claimed.",
-      };
-    }
-
-    await ctx.db.patch(available._id, {
-      claimedBy: key,
-      claimedByCanonical: canonicalIdentityKey(key),
-      claimedByUserId: userId,
-      claimedAt: Date.now(),
-      reservedFor: undefined,
-    });
-    await recordClaim();
-    const code = await describeCode(ctx, event, available);
-    const emailedTo = await scheduleClaimEmail(ctx, event, recipientEmail, [
-      code,
-    ]);
+    const { codes, newCodes } = result;
+    const emailedTo = await scheduleClaimEmail(
+      ctx,
+      event,
+      viewer.kind === "email" ? viewer.key : await viewerEmail(ctx),
+      newCodes
+    );
     return {
       ok: true as const,
-      ...code,
-      alreadyClaimed: false,
-      codes: [code],
+      ...codes[0],
+      alreadyClaimed: newCodes.length === 0,
+      codes,
       ...(emailedTo ? { emailedTo } : {}),
     };
   },
@@ -960,17 +999,18 @@ export const walkUpDispense = mutation({
     const added = !existing;
     if (!participant) {
       const canonical = canonicalIdentityKey(key);
-      const id = await ctx.db.insert("emails", {
-        eventId: args.eventId,
-        email: key,
-        canonicalEmail: canonical,
-      });
       const staleFlag = await ctx.db
         .query("flaggedEmails")
         .withIndex("by_event_email", (q) =>
           q.eq("eventId", args.eventId).eq("email", key)
         )
         .unique();
+      const id = await ctx.db.insert("emails", {
+        eventId: args.eventId,
+        email: key,
+        entryCount: staleFlag?.entryCount,
+        canonicalEmail: canonical,
+      });
       if (staleFlag) {
         await ctx.db.delete(staleFlag._id);
       }
@@ -990,7 +1030,8 @@ export const walkUpDispense = mutation({
       }
     }
 
-    if (claimedRows.length > 0 && !all) {
+    const entries = entryCount(event, participant);
+    if (claimedRows.length >= entries && !all) {
       const codes = await Promise.all(
         claimedRows.map((c) => describeCode(ctx, event, c))
       );
@@ -1008,88 +1049,42 @@ export const walkUpDispense = mutation({
       };
     }
 
-    const reserved = await reservedFor(ctx, event, key);
-    const dispensed: Doc<"codes">[] = [];
-    if (all) {
-      const have = new Set(claimedRows.map((c) => c.codeType ?? ""));
-      for (const block of openBlocks(event)) {
-        if (have.has(block ?? "")) continue;
-        const next = await nextForBlock(ctx, event, block, reserved);
-        if (!next) continue;
-        await ctx.db.patch(next._id, {
-          claimedBy: key,
-          claimedByCanonical: canonicalIdentityKey(key),
-          claimedAt: Date.now(),
-          reservedFor: undefined,
-        });
-        have.add(next.codeType ?? "");
-        dispensed.push(next);
-      }
-      if (dispensed.length === 0 && claimedRows.length === 0) {
-        return {
-          ok: false as const,
-          reason: "out_of_stock" as const,
-          error: "All codes for this event have been claimed.",
-        };
-      }
-    } else {
-      const requestedType = args.codeType?.trim() || undefined;
-      const available =
-        reserved[0] ?? (await nextAvailable(ctx, event, requestedType));
-      if (!available) {
-        return {
-          ok: false as const,
-          reason: "out_of_stock" as const,
-          error:
-            requestedType !== undefined
-              ? `All "${requestedType}" codes for this event have been claimed.`
-              : "All codes for this event have been claimed.",
-        };
-      }
-      await ctx.db.patch(available._id, {
-        claimedBy: key,
-        claimedByCanonical: canonicalIdentityKey(key),
-        claimedAt: Date.now(),
-        reservedFor: undefined,
-      });
-      dispensed.push(available);
-    }
-
-    const allCodes = await Promise.all(
-      (await claimedHere(ctx, event, key)).map((c) =>
-        describeCode(ctx, event, c)
-      )
+    const result = await dispenseCodes(
+      ctx,
+      event,
+      key,
+      claimedRows,
+      entries,
+      args.codeType?.trim() || undefined
     );
-    const dispensedCodes =
-      dispensed.length > 0
-        ? await Promise.all(dispensed.map((c) => describeCode(ctx, event, c)))
-        : [];
+    if (!result.ok) return result;
+    const { codes, newCodes } = result;
     const recipientEmail = identity === "email" ? key : null;
     const emailedTo = await scheduleClaimEmail(
       ctx,
       event,
       recipientEmail,
-      dispensedCodes
+      newCodes
     );
     const pickupToken = await createPickupToken(ctx, {
       eventId: event._id,
       email: key,
       createdBy: actorEmail ?? undefined,
     });
-    if (dispensed.length > 0) {
+    if (newCodes.length > 0) {
       await logAudit(ctx, {
         eventId: event._id,
         action: "walkup_dispense",
         actorEmail: actorEmail ?? undefined,
         subjectEmail: key,
-        details: `Dispensed ${dispensed.length} walk-up ${dispensed.length === 1 ? "code" : "codes"}${emailedTo ? " and emailed attendee" : ""}`,
+        details: `Dispensed ${newCodes.length} walk-up ${newCodes.length === 1 ? "code" : "codes"}${emailedTo ? " and emailed attendee" : ""}`,
       });
     }
     return {
       ok: true as const,
       email: key,
-      alreadyClaimed: dispensed.length === 0,
-      codes: allCodes,
+      alreadyClaimed: newCodes.length === 0,
+      codes,
       pickupToken,
       ...(emailedTo ? { emailedTo } : {}),
     };
@@ -1515,6 +1510,27 @@ export const redeemWalkUpToken = mutation({
       };
     }
 
+    // A self-service booth QR verifies possession of the token, not ownership
+    // of the typed email or handle. Never pay out a list prize this way.
+    const pendingFlag = existing
+      ? null
+      : await ctx.db
+          .query("flaggedEmails")
+          .withIndex("by_event_email", (q) =>
+            q.eq("eventId", event._id).eq("email", key)
+          )
+          .unique();
+    if (
+      event.countDuplicateEntries &&
+      (existing?.entryCount ?? pendingFlag?.entryCount ?? 1) > 1
+    ) {
+      return {
+        ok: false as const,
+        reason: "sign_in_required" as const,
+        error: "Sign in on the event page or ask the organizer to claim your codes.",
+      };
+    }
+
     const eventDispensesAll = dispensesAll(event);
     const dispenseAllSets = row.codeType === undefined && eventDispensesAll;
     const claimedRows = await claimedHere(ctx, event, key);
@@ -1611,15 +1627,7 @@ export const redeemWalkUpToken = mutation({
         email: key,
         canonicalEmail: canonical,
       });
-      const staleFlag = await ctx.db
-        .query("flaggedEmails")
-        .withIndex("by_event_email", (q) =>
-          q.eq("eventId", event._id).eq("email", key)
-        )
-        .unique();
-      if (staleFlag) {
-        await ctx.db.delete(staleFlag._id);
-      }
+      if (pendingFlag) await ctx.db.delete(pendingFlag._id);
     }
 
     for (const code of toDispense) {

@@ -169,6 +169,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   );
   const canManage = isAuthenticated && eventAccess?.allowed === true;
   const event = useQuery(api.events.get, canManage ? { id } : "skip");
+  const perEntry = event?.countDuplicateEntries === true;
   const setClaimMode = useMutation(api.events.setClaimMode).withOptimisticUpdate(optimistic.setClaimModeOptimistic);
   const emailSummary = useQuery(
     api.emails.summary,
@@ -331,6 +332,8 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const claimedDisplay = useCountUp(claimedCount);
   const unclaimedCodeCount = codeSummary?.available ?? 0;
   const emailCount = emailSummary?.total;
+  const entryCount =
+    emailSummary && "totalEntries" in emailSummary ? emailSummary.totalEntries : undefined;
   const unclaimedEmailCount = emailSummary?.unclaimed ?? 0;
 
   // Dedupe claimants across page boundaries on self-enrolling events where
@@ -539,8 +542,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
     e.preventDefault();
     const rows = emailInput.split(/[\n,;\s]+/).filter(Boolean);
     if (rows.length === 0) return;
-    // Dedupe up front so repeats split across chunks aren't double-counted.
-    const list = [...new Set(rows.map((r) => r.trim().toLowerCase()))];
+    const list = perEntry ? rows : [...new Set(rows.map((r) => r.toLowerCase()))];
     setEmailBusy(true);
     let sent = 0;
     try {
@@ -577,7 +579,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
           description,
         });
       } else {
-        toast.success(`Added ${added} ${labels.plural}`, { description });
+        toast.success(`Added ${added} ${perEntry ? "list entries" : labels.plural}`, { description });
       }
       setEmailInput("");
     } catch (err) {
@@ -719,7 +721,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
             if (seen.has(e.email)) continue;
             seen.add(e.email);
           }
-          rows.push([e.email, e.name ?? ""]);
+          for (let i = 0; i < (e.entryCount ?? 1); i++) {
+            rows.push([e.email, e.name ?? ""]);
+          }
         }
         isDone = res.isDone;
         cursor = res.continueCursor;
@@ -790,22 +794,16 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   ) {
     setBusy(true);
     const toastId = toast.loading(`Reading ${file.name}...`);
+    const keepDuplicates = perEntry && kind !== "codes";
+    let sent = 0;
     try {
-      const rows = await fileToItems(file, kind);
-      // Dedupe up front so repeats split across upload chunks aren't
-      // double-counted by the server.
-      const items = [
-        ...new Set(
-          rows.map((r) => (kind === "codes" ? r.trim() : r.trim().toLowerCase()))
-        ),
-      ];
-      const dropped = rows.length - items.length;
+      const items = await fileToItems(file, kind, keepDuplicates);
       if (items.length === 0) {
         toast.warning(`Nothing to import found in ${file.name}`, { id: toastId });
         return;
       }
       let added = 0;
-      let skipped = dropped;
+      let skipped = 0;
       let flagged = 0;
       let blacklisted = 0;
       for (let i = 0; i < items.length; i += UPLOAD_CHUNK_SIZE) {
@@ -814,6 +812,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
           { id: toastId }
         );
         const res = await send(items.slice(i, i + UPLOAD_CHUNK_SIZE));
+        sent = Math.min(i + UPLOAD_CHUNK_SIZE, items.length);
         added += res.added;
         skipped += res.skipped;
         flagged += res.flagged ?? 0;
@@ -844,9 +843,11 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
         });
       }
     } catch {
-      toast.error(`Could not read ${file.name}`, {
+      toast.error(`Could not import ${file.name}`, {
         id: toastId,
-        description: "Upload a .csv or .xlsx file, or try again.",
+        description: keepDuplicates && sent
+          ? `The first ${sent} entries were submitted. Upload only the remaining entries to avoid awarding extra codes.`
+          : "Upload a .csv or .xlsx file, or try again.",
       });
     } finally {
       setBusy(false);
@@ -1100,6 +1101,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                   <div className="flex min-w-0 flex-col">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-sm">{f.email}</span>
+                      {perEntry && f.entryCount && f.entryCount > 1 ? (
+                        <Badge variant="outline">{f.entryCount} entries</Badge>
+                      ) : null}
                       <Badge
                         variant="secondary"
                         className="shrink-0 text-[10px]"
@@ -1173,6 +1177,11 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
               {emailCount !== undefined ? (
                 <Badge variant="secondary">{emailCount}</Badge>
               ) : null}
+              {entryCount !== undefined ? (
+                <Badge variant="outline">
+                  {entryCount} {entryCount === 1 ? "entry" : "entries"}
+                </Badge>
+              ) : null}
             </CardTitle>
             <CardDescription>
               {isDomainRestricted && event?.allowedDomains
@@ -1181,7 +1190,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                   : `Anyone with an email on one of the ${event.allowedDomains.length} allowed domains can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
                 : isDynamic
                   ? `This event is dynamic: anyone who signs in${byHandle ? " with X" : ""} can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
-                  : `Only these ${labels.addressPlural} can claim a code.${byHandle ? " Attendees sign in with X." : ""}${emailSummary ? ` ${unclaimedEmailCount} yet to claim.` : ""}`}
+                  : perEntry
+                    ? "Each list entry earns one code. Uploading the same list again adds more entries."
+                    : `Only these ${labels.addressPlural} can claim a code.${byHandle ? " Attendees sign in with X." : ""}${emailSummary ? ` ${unclaimedEmailCount} yet to claim.` : ""}`}
             </CardDescription>
             <CardAction className="col-span-full col-start-1 row-span-1 row-start-3 mt-2 flex w-full flex-wrap items-center gap-2 justify-self-start sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:w-auto sm:flex-nowrap sm:justify-self-end">
               {emailCount !== undefined && emailCount > 0 ? (
@@ -1390,7 +1401,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                 return {
                   key: emailId ?? e.email,
                   label: e.email,
-                  detail: e.name,
+                  detail: perEntry
+                    ? `${e.claimedCodes.length} of ${e.entryCount ?? 1} claimed`
+                    : e.name,
                   claimed: e.claimed && !isSelfEnrolling,
                   blocked: e.blocked,
                   onToggleBlock:
@@ -1588,7 +1601,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                 ) : null}
               </div>
             ) : null}
-            {blockTypes.length > 1 ? (
+            {blockTypes.length > 1 && !event.countDuplicateEntries ? (
               <ClaimModeToggle
                 id="manage-claim-mode"
                 value={event.claimMode === "all" ? "all" : "one"}
@@ -3422,16 +3435,27 @@ function EventDetailsForm({
                 setAdminNoteDraft(next);
               }}
             />
-            <ClaimAccessPicker
-              id="detail-access"
-              className="sm:col-span-2"
-              value={accessMode}
-              onChange={(next) => {
-                markEdited();
-                setAccessMode(next);
-              }}
-              identity={identity}
-            />
+            {event.countDuplicateEntries ? (
+              <Field className="sm:col-span-2">
+                <FieldLabel>Who can claim</FieldLabel>
+                <FieldDescription>
+                  Participant list only. Attendees get one code per list entry
+                  in a single claim. With two blocks, they choose one block
+                  for all their codes.
+                </FieldDescription>
+              </Field>
+            ) : (
+              <ClaimAccessPicker
+                id="detail-access"
+                className="sm:col-span-2"
+                value={accessMode}
+                onChange={(next) => {
+                  markEdited();
+                  setAccessMode(next);
+                }}
+                identity={identity}
+              />
+            )}
             {accessMode === "domain" ? (
               <AllowedDomainsField
                 id="detail-allowed-domains"

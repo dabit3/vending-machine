@@ -300,6 +300,7 @@ export const get = query({
       dynamic: event.dynamic,
       allowedDomains: event.allowedDomains,
       claimMode: event.claimMode,
+      ...(event.countDuplicateEntries ? { countDuplicateEntries: true } : {}),
       identity: eventIdentity(event),
       signInMessage: event.signInMessage,
       claimMessage: event.claimMessage,
@@ -350,6 +351,7 @@ export const getBySlugForAdmin = query({
       slug: event.slug,
       identity: eventIdentity(event),
       claimMode: event.claimMode === "all" ? ("all" as const) : ("one" as const),
+      ...(event.countDuplicateEntries ? { countDuplicateEntries: true } : {}),
       codeTypes: candidateTypes.filter((t) => availableTypes.has(t)),
       codeTypeValues: event.codeTypeValues,
       soldOut: availableTypes.size === 0,
@@ -813,6 +815,9 @@ export const setClaimMode = mutation({
     const event = await ctx.db.get(args.id);
     if (!event) throw new ConvexError("Event not found.");
     const next = args.claimMode === "all" ? ("all" as const) : undefined;
+    if (event.countDuplicateEntries && next === "all") {
+      throw new ConvexError("This event gives one code per list entry, not one from each block.");
+    }
     if (event.claimMode === next) return;
     await ctx.db.patch(args.id, { claimMode: next });
     await logAudit(ctx, {
@@ -857,6 +862,7 @@ export const create = mutation({
     // With two blocks: "all" gives each attendee one code from every block,
     // "one" (the default) lets them pick a block.
     claimMode: v.optional(claimModeValidator),
+    countDuplicateEntries: v.optional(v.boolean()),
     // Organizers (event admins) to assign as soon as the event exists.
     adminEmails: v.optional(v.array(v.string())),
   },
@@ -899,6 +905,14 @@ export const create = mutation({
       args.identity === "x" ? "x" : "email"
     );
     const dynamic = !allowedDomains && args.dynamic ? true : undefined;
+    if (
+      args.countDuplicateEntries &&
+      (dynamic || allowedDomains || args.claimMode === "all")
+    ) {
+      throw new ConvexError(
+        "Counting repeated entries requires a participant list and one code per entry."
+      );
+    }
     const id = await ctx.db.insert("events", {
       name: args.name.trim(),
       slug,
@@ -915,6 +929,7 @@ export const create = mutation({
       contactEmail: resolveContactEmail(args.contactEmail),
       createdBy: creator,
       claimMode: args.claimMode === "all" ? "all" : undefined,
+      countDuplicateEntries: args.countDuplicateEntries || undefined,
       // Two blocks keep the order they were entered in, whichever source
       // finishes first.
       codeTypes: blocks.length === 2 ? blockNames : undefined,
@@ -1042,6 +1057,9 @@ export const update = mutation({
           : resolveAllowedDomains(current.allowedDomains, effectiveIdentity);
     const nextDynamic =
       !nextAllowedDomains && args.dynamic ? true : undefined;
+    if (current.countDuplicateEntries && (nextDynamic || nextAllowedDomains)) {
+      throw new ConvexError("Events that count repeated entries require a participant list.");
+    }
     await ctx.db.patch(args.id, {
       name: args.name.trim(),
       slug,

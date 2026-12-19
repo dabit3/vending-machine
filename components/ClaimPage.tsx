@@ -241,6 +241,8 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
   const getsAll =
     event?.claimMode === "all" && (event?.codeTypes.length ?? 0) > 1;
   const mustChoose = !getsAll && (event?.codeTypes.length ?? 0) > 1;
+  const entryCount = eligibility?.eligible ? (eligibility.entryCount ?? 1) : 1;
+  const pendingEntries = eligibility?.eligible ? (eligibility.pendingEntries ?? 0) : 0;
   const mustReadBeforeChoosing = mustChoose && mustReadInstructions;
 
   async function handleConfirmRead() {
@@ -348,6 +350,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
           instructionsRead: withInstructions || undefined,
         }),
       );
+      if (!res.ok && pendingEntries) toast.error(res.error);
       setResult(res);
       if (res.ok && withInstructions) setReadOpen(true);
     } catch {
@@ -492,6 +495,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
               alreadyClaimed={result.alreadyClaimed}
               emailedTo={result.emailedTo}
               pendingTypes={pendingTypes}
+              pendingEntries={pendingEntries}
               collecting={submitting}
               onCollect={() => handleClaim()}
               copied={copied}
@@ -511,6 +515,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
               }
               alreadyClaimed
               pendingTypes={pendingTypes}
+              pendingEntries={pendingEntries}
               collecting={submitting}
               onCollect={() => handleClaim()}
               copied={copied}
@@ -1072,6 +1077,12 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                       </Alert>
                     ) : null}
                     {singleValue ? <CodeValue summary={singleValue} /> : null}
+                    {entryCount > 1 ? (
+                      <p className="font-medium">
+                        You can claim {entryCount} codes at once.
+                        {mustChoose ? " Choose one type for all your codes." : null}
+                      </p>
+                    ) : null}
                     {getsAll ? (
                       <IncludedCodes types={codeTypes} valueFor={valueFor} />
                     ) : null}
@@ -1084,7 +1095,7 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                       ) : (
                         <p className="text-base leading-relaxed text-muted-foreground">
                           {selfEnrolling ? "You're in." : "You're on the list."}{" "}
-                          Your {getsAll ? "codes are" : "code is"} dispensed as
+                          Your {getsAll || entryCount > 1 ? "codes are" : "code is"} dispensed as
                           soon as you open the redemption steps.
                         </p>
                       )
@@ -1176,6 +1187,8 @@ function ClaimPageForViewer({ slug, preview = false }: ClaimPageProps) {
                           <BookOpen data-icon="inline-start" />
                           <span>Read how to redeem</span>
                         </>
+                      ) : entryCount > 1 ? (
+                        <span>Dispense my {entryCount} codes</span>
                       ) : getsAll ? (
                         <span>Dispense my codes</span>
                       ) : (
@@ -1688,6 +1701,7 @@ function Receipt({
   alreadyClaimed,
   emailedTo,
   pendingTypes,
+  pendingEntries,
   collecting,
   onCollect,
   copied,
@@ -1697,12 +1711,12 @@ function Receipt({
   eventName: string;
   instructions?: string;
   contactEmail?: string;
-  // One code, or one per block when the event dispenses all of them.
   codes: ClaimedCode[];
   alreadyClaimed: boolean;
   emailedTo?: string;
   // Blocks the attendee has no code from yet that can dispense one now.
   pendingTypes: string[];
+  pendingEntries: number;
   collecting: boolean;
   onCollect: () => void;
   copied: string | null;
@@ -1826,6 +1840,13 @@ function Receipt({
             })}
           </ol>
         )}
+
+        {pendingEntries > 0 ? (
+          <Button variant="brand" onClick={onCollect} disabled={collecting}>
+            {collecting ? <Spinner data-icon="inline-start" /> : null}
+            Claim {pendingEntries} more {pendingEntries === 1 ? "code" : "codes"}
+          </Button>
+        ) : null}
 
         {pendingTypes.length > 0 ? (
           <Alert>

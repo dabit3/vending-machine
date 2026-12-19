@@ -260,10 +260,17 @@ export const approve = mutation({
         q.eq("eventId", request.eventId).eq("email", request.email)
       )
       .unique();
+    const pendingFlag = await ctx.db
+      .query("flaggedEmails")
+      .withIndex("by_event_email", (q) =>
+        q.eq("eventId", request.eventId).eq("email", request.email)
+      )
+      .unique();
     if (!whitelisted) {
       await ctx.db.insert("emails", {
         eventId: request.eventId,
         email: request.email,
+        entryCount: pendingFlag?.entryCount,
         canonicalEmail: canonicalIdentityKey(request.email),
         ...(waiveCooldown
           ? {
@@ -280,12 +287,6 @@ export const approve = mutation({
     }
     // Approving an access request resolves any pending duplicate-review flag
     // for the same address, so it doesn't sit both eligible and flagged.
-    const pendingFlag = await ctx.db
-      .query("flaggedEmails")
-      .withIndex("by_event_email", (q) =>
-        q.eq("eventId", request.eventId).eq("email", request.email)
-      )
-      .unique();
     if (pendingFlag) {
       await ctx.db.delete(pendingFlag._id);
       await logAudit(ctx, {

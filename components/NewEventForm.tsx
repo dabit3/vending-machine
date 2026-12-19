@@ -66,8 +66,10 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
@@ -144,6 +146,8 @@ export default function NewEventForm({
   const [adminNote, setAdminNote] = useState("");
   const [instructions, setInstructions] = useState("");
   const [accessMode, setAccessMode] = useState<ClaimAccessMode>("list");
+  const [countDuplicateEntries, setCountDuplicateEntries] = useState(false);
+  const perEntry = accessMode === "list" && countDuplicateEntries;
   const [allowedDomainsInput, setAllowedDomainsInput] = useState("");
   const [identity, setIdentity] = useState<AttendeeIdentity>("email");
   const [signInMessage, setSignInMessage] = useState("");
@@ -260,7 +264,8 @@ export default function NewEventForm({
         contactEmail: contactEmail || undefined,
         adminEmails: adminEmails.length > 0 ? adminEmails : undefined,
         codeBlocks: codeBlocks(generations),
-        claimMode: two ? claimMode : undefined,
+        claimMode: two && !perEntry ? claimMode : undefined,
+        countDuplicateEntries: perEntry || undefined,
       });
       const domainAudience = shouldListAllowedDomains(parsedDomains.domains)
         ? `${formatAllowedDomains(parsedDomains.domains)} employees`
@@ -555,8 +560,10 @@ export default function NewEventForm({
               <CardTitle>2. Choose your codes</CardTitle>
               <CardDescription>
                 Generate a new batch, use saved codes, paste your own, or
-                start with an empty pool. Add a second code to give attendees
-                two, for example a plan credit and usage credit.
+                start with an empty pool.{" "}
+                {perEntry
+                  ? "If you add two blocks, attendees choose one for all their codes."
+                  : "Add a second code to give attendees two, for example a plan credit and usage credit."}
               </CardDescription>
               {generating && config?.configured && (
                 <CardAction>
@@ -738,7 +745,27 @@ export default function NewEventForm({
                   Add another code
                 </Button>
               ) : null}
-              {two ? (
+              {accessMode === "list" ? (
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id="event-count-duplicates"
+                    checked={countDuplicateEntries}
+                    onCheckedChange={setCountDuplicateEntries}
+                    aria-describedby="event-count-duplicates-help"
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor="event-count-duplicates">
+                      Give one code per list entry
+                    </FieldLabel>
+                    <FieldDescription id="event-count-duplicates-help">
+                      List the same {identity === "x" ? "X handle" : "email address"}{" "}
+                      10 times to give that person 10 distinct codes in one
+                      claim. Repeated uploads count too.
+                    </FieldDescription>
+                  </FieldContent>
+                </Field>
+              ) : null}
+              {two && !perEntry ? (
                 <>
                   <Separator />
                   <ClaimModeToggle
@@ -856,7 +883,11 @@ export default function NewEventForm({
                 {blockSummary(block)}
               </span>
             ))}
-            {two ? (
+            {perEntry ? (
+              <span className="text-muted-foreground">
+                One code per list entry{two ? " from one block of their choice" : ""}
+              </span>
+            ) : two ? (
               <span className="text-muted-foreground">
                 {claimMode === "all"
                   ? "Each attendee gets both codes"
