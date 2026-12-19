@@ -22,6 +22,7 @@ import { attachBatchToEvent, startBatch } from "./stripeBatchModel";
 import { addCodesToEvent, startStripeSync } from "./codes";
 import { probeBlockCode } from "./claims";
 import { logAudit } from "./auditLog";
+import { slugify } from "../lib/slug";
 import { truncateStripeBatchName } from "../lib/stripe-name";
 import { UPLOAD_CHUNK_SIZE } from "../lib/upload-limits";
 import { generationFields } from "./stripeValidation";
@@ -57,16 +58,6 @@ const RESERVED_SLUGS = new Set([
   "terms",
   "wu",
 ]);
-
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/[\s_]+/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-}
 
 const identityValidator = v.union(v.literal("email"), v.literal("x"));
 

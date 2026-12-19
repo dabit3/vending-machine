@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { expect, test } from "vitest";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { slugify } from "../lib/slug";
 import { mutationError } from "../lib/stripe-form";
 
 const modules = import.meta.glob("../convex/**/*.ts");
@@ -23,6 +24,44 @@ async function setup() {
   );
   return { t, admin, id };
 }
+
+test.each([
+  ["Güngören", "gungoren"],
+  ["GU\u0308NGO\u0308REN", "gungoren"],
+  ["İstanbul — Iğdır", "istanbul-igdir"],
+  ["  São Paulo --- Café 2026! ", "sao-paulo-cafe-2026"],
+  ["Łódź, Straße & København", "lodz-strasse-kobenhavn"],
+  ["sf-hackathon-2026", "sf-hackathon-2026"],
+  ["🎉 !!!", ""],
+])("the claim URL preview for %j is %j", (name, expected) => {
+  expect(slugify(name)).toBe(expected);
+});
+
+test("accented event names generate readable URLs without changing legacy links", async () => {
+  const { t, admin } = await setup();
+  const name = "Güngören";
+  const legacy = await t.run((ctx) => ctx.db.insert("events", { name, slug: "gngren" }));
+  const created = await admin.mutation(api.events.create, { name });
+  expect(created.slug).toBe("gungoren");
+  expect(await t.query(api.events.getBySlug, { slug: "gungoren" })).toMatchObject({
+    _id: created.id,
+    name,
+  });
+  expect((await t.query(api.events.getBySlug, { slug: "gngren" }))?._id).toBe(legacy);
+});
+
+test("custom URLs use the same folding on create and update, before checking uniqueness", async () => {
+  const { admin, id } = await setup();
+  const created = await admin.mutation(api.events.create, { name: "Event", slug: "Çeşme" });
+  expect(created.slug).toBe("cesme");
+  const event = { id, name: "Meetup" };
+  await expect(
+    admin.mutation(api.events.update, { ...event, slug: "Çeşmé" })
+  ).rejects.toThrow('Slug "cesme" is already taken');
+  await expect(
+    admin.mutation(api.events.update, { ...event, slug: "İzmir" })
+  ).resolves.toEqual({ slug: "izmir" });
+});
 
 test("an organizer renames the event; the claim URL and other details stay", async () => {
   const { t, id } = await setup();
