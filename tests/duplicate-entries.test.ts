@@ -84,6 +84,17 @@ test.each(["email", "x"] as const)(
   }
 );
 
+test("repeated columns in one spreadsheet row are not extra entries", async () => {
+  const emails = new File([
+    "email,confirmation\nwinner@example.com,WINNER@example.com\nwinner@example.com,other@example.com",
+  ], "list.csv");
+  expect(await fileToItems(emails, "emails", true)).toEqual([
+    winner.email, winner.email, "other@example.com",
+  ]);
+  const handles = new File(["@Winner,x.com/winner\n@winner,@other"], "list.csv");
+  expect(await fileToItems(handles, "handles", true)).toEqual(["@winner", "@winner", "@other"]);
+});
+
 test("XLSX imports preserve entries within and across sheets only when opted in", async () => {
   const file = new File([], "participants.xlsx");
   expect(await fileToItems(file, "handles", true)).toEqual(Array(3).fill("@winner"));

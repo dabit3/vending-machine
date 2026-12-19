@@ -1191,7 +1191,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                 : isDynamic
                   ? `This event is dynamic: anyone who signs in${byHandle ? " with X" : ""} can claim, so there's no participant list. These ${labels.addressPlural} have claimed a code.`
                   : perEntry
-                    ? "Each list entry earns one code. Uploading the same list again adds more entries."
+                    ? "Each pasted entry or spreadsheet row earns one code. Uploading the same list again adds more entries."
                     : `Only these ${labels.addressPlural} can claim a code.${byHandle ? " Attendees sign in with X." : ""}${emailSummary ? ` ${unclaimedEmailCount} yet to claim.` : ""}`}
             </CardDescription>
             <CardAction className="col-span-full col-start-1 row-span-1 row-start-3 mt-2 flex w-full flex-wrap items-center gap-2 justify-self-start sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:w-auto sm:flex-nowrap sm:justify-self-end">

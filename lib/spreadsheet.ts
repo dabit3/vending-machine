@@ -45,13 +45,16 @@ const EMAIL_RE = /[^\s@,;<>"'()[\]{}]+@[^\s@,;<>"'()[\]{}]+\.[^\s@,;<>"'()[\]{}]
 export function extractEmails(rows: string[][], keepDuplicates = false): string[] {
   const emails: string[] = [];
   for (const row of rows) {
+    // One spreadsheet row is one entry, even with a confirmation column.
+    const inRow = new Set<string>();
     for (const cell of row) {
       for (const match of cell.matchAll(EMAIL_RE)) {
         const email = match[0].toLowerCase().replace(/\.+$/, "");
         if (!email.includes(".", email.indexOf("@"))) continue;
-        emails.push(email);
+        inRow.add(email);
       }
     }
+    for (const email of inRow) emails.push(email);
   }
   return keepDuplicates ? emails : [...new Set(emails)];
 }
@@ -67,20 +70,22 @@ const HANDLE_TOKEN_RE =
 // x.com/twitter.com profile URL.
 export function extractXHandles(rows: string[][], keepDuplicates = false): string[] {
   const handles: string[] = [];
-  const push = (raw: string) => {
-    const handle = normalizeXHandle(raw);
-    if (handle) handles.push(handle);
-  };
   const headerIndex =
     rows[0]?.findIndex((cell) => HANDLE_HEADER_RE.test(cell.trim())) ?? -1;
   if (headerIndex !== -1) {
-    for (const row of rows.slice(1)) push(row[headerIndex] ?? "");
+    for (const row of rows.slice(1)) {
+      const handle = normalizeXHandle(row[headerIndex] ?? "");
+      if (handle) handles.push(handle);
+    }
   } else {
     for (const row of rows) {
+      const inRow = new Set<string>();
       for (const cell of row) {
         const match = cell.match(HANDLE_TOKEN_RE);
-        if (match) push(match[0]);
+        const handle = match && normalizeXHandle(match[0]);
+        if (handle) inRow.add(handle);
       }
+      for (const handle of inRow) handles.push(handle);
     }
   }
   return keepDuplicates ? handles : [...new Set(handles)];
