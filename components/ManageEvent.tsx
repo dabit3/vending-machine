@@ -61,6 +61,7 @@ import { slugify } from "@/lib/slug";
 import { mutationError } from "@/lib/stripe-form";
 import {
   EMAIL_STATUS_FILTERS,
+  entryProgress,
   type EmailStatusFilter,
 } from "@/lib/email-search";
 import {
@@ -293,6 +294,15 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const isGlobalAdmin = access?.isGlobalAdmin === true;
   // Self-enrolling lists are claimants only, so the status filter doesn't apply.
   const activeEmailFilter: EmailStatusFilter = isSelfEnrolling ? "all" : emailFilter;
+  const statusLabels = {
+    all: "All",
+    claimed: perEntry ? "Fully claimed" : "Claimed",
+    unclaimed: perEntry ? "Pending" : "Unclaimed",
+  };
+  const filteredLabel =
+    activeEmailFilter === "all"
+      ? labels.plural
+      : `${statusLabels[activeEmailFilter].toLowerCase()} ${perEntry ? "prizes" : labels.plural}`;
   const trimmedEmailSearch = emailSearch.trim();
   const isEmailFiltered =
     trimmedEmailSearch.length > 0 || activeEmailFilter !== "all";
@@ -332,8 +342,10 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const claimedDisplay = useCountUp(claimedCount);
   const unclaimedCodeCount = codeSummary?.available ?? 0;
   const emailCount = emailSummary?.total;
-  const entryCount =
-    emailSummary && "totalEntries" in emailSummary ? emailSummary.totalEntries : undefined;
+  const entrySummary =
+    emailSummary && "totalEntries" in emailSummary ? emailSummary : undefined;
+  const entryCount = entrySummary?.totalEntries;
+  const pendingEntries = entrySummary?.pendingEntries;
   const unclaimedEmailCount = emailSummary?.unclaimed ?? 0;
 
   // Dedupe claimants across page boundaries on self-enrolling events where
@@ -985,9 +997,11 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
           }
           value={emailCount}
           sub={
-            !isSelfEnrolling && emailSummary
-              ? `${unclaimedEmailCount} yet to claim`
-              : undefined
+            pendingEntries !== undefined
+              ? `${pendingEntries} ${pendingEntries === 1 ? "entry" : "entries"} pending`
+              : !perEntry && !isSelfEnrolling && emailSummary
+                ? `${unclaimedEmailCount} yet to claim`
+                : undefined
           }
         />
         <StatCard
@@ -1325,21 +1339,19 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                     aria-label={`Filter ${labels.plural} by claim status`}
                     value={[emailFilter]}
                     onValueChange={(next) => {
-                      const picked = EMAIL_STATUS_FILTERS.find(
-                        (f) => f.value === next[0]
-                      );
-                      if (picked) setEmailFilter(picked.value);
+                      const picked = EMAIL_STATUS_FILTERS.find((f) => f === next[0]);
+                      if (picked) setEmailFilter(picked);
                     }}
                     className="gap-1"
                   >
-                    {EMAIL_STATUS_FILTERS.map((f) => (
+                    {EMAIL_STATUS_FILTERS.map((filter) => (
                       <ToggleGroupItem
-                        key={f.value}
-                        value={f.value}
+                        key={filter}
+                        value={filter}
                         variant="outline"
                         size="sm"
                       >
-                        {f.label}
+                        {statusLabels[filter]}
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
@@ -1398,12 +1410,16 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
               fill
               items={visibleEmails?.map((e) => {
                 const emailId = e.id;
+                const progress = perEntry
+                  ? entryProgress(e.entryCount, e.claimedCodes.length)
+                  : undefined;
                 return {
                   key: emailId ?? e.email,
                   label: e.email,
-                  detail: perEntry
-                    ? `${e.claimedCodes.length} of ${e.entryCount ?? 1} claimed`
+                  detail: progress
+                    ? `${progress.claimed} of ${progress.total} claimed`
                     : e.name,
+                  pendingEntries: progress?.pending,
                   claimed: e.claimed && !isSelfEnrolling,
                   blocked: e.blocked,
                   onToggleBlock:
@@ -1449,8 +1465,8 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
               emptyText={
                 emailCount !== undefined && emailCount > 0
                   ? trimmedEmailSearch
-                    ? `No ${activeEmailFilter === "all" ? "" : `${activeEmailFilter} `}${labels.plural} match "${trimmedEmailSearch}".`
-                    : `No ${activeEmailFilter} ${labels.plural} yet.`
+                    ? `No ${filteredLabel} match "${trimmedEmailSearch}".`
+                    : `No ${filteredLabel} yet.`
                   : isSelfEnrolling
                     ? "No one has claimed yet."
                     : `No ${labels.plural} yet.`
@@ -1513,7 +1529,9 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
               {codeSummary ? <Badge variant="secondary">{codeCount}</Badge> : null}
             </CardTitle>
             <CardDescription>
-              Each {labels.noun} is assigned one unclaimed code.
+              {perEntry
+                ? "Winners get one code per list entry."
+                : `Each ${labels.noun} is assigned one unclaimed code.`}
               {codeSummary ? ` ${unclaimedCodeCount} still available.` : ""}
             </CardDescription>
             <CardAction className="col-span-full col-start-1 row-span-1 row-start-3 mt-2 flex w-full flex-wrap items-center gap-2 justify-self-start sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0 sm:w-auto sm:flex-nowrap sm:justify-self-end">
@@ -2680,6 +2698,7 @@ function RowList({
     detail?: string;
     tag?: string;
     claimed?: boolean;
+    pendingEntries?: number;
     blocked?: boolean;
     claimedBy?: string;
     redeemedTimes?: number;
@@ -2749,9 +2768,17 @@ function RowList({
       {items.map((item) => (
         <li
           key={item.key}
-          className="flex min-h-10 items-center justify-between gap-3 px-1 py-1.5 transition-colors hover:bg-surface"
+          className={cn(
+            "flex min-h-10 items-center justify-between gap-3 px-1 py-1.5 transition-colors hover:bg-surface",
+            item.pendingEntries !== undefined && "flex-wrap gap-y-1"
+          )}
         >
-          <span className="flex min-w-0 items-center gap-2">
+          <span
+            className={cn(
+              "flex min-w-0",
+              item.pendingEntries !== undefined ? "flex-col" : "items-center gap-2"
+            )}
+          >
             <span
               className={cn(
                 "truncate text-sm",
@@ -2776,10 +2803,12 @@ function RowList({
             ) : null}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            {item.claimed ? (
+            {item.pendingEntries ? (
+              <Badge variant="outline">{item.pendingEntries} pending</Badge>
+            ) : item.claimed ? (
               <Badge variant="secondary" className="text-[10px]">
                 <Check data-icon="inline-start" />
-                Claimed
+                {item.pendingEntries === 0 ? "Fully claimed" : "Claimed"}
               </Badge>
             ) : null}
             {item.blocked ? (

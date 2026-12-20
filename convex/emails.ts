@@ -19,6 +19,7 @@ import {
 import { claimHistory, claimHistoryUnlessClaimedInEvent } from "./claimCooldown";
 import { paginationOptsValidator } from "convex/server";
 import { hasAllowedDomains } from "../lib/allowed-domains";
+import { entryProgress } from "../lib/email-search";
 
 export const EMAILS_PAGE_SIZE = 100;
 const EMAILS_FILTERED_SCAN_SIZE = 500;
@@ -59,14 +60,15 @@ export const summary = query({
         q.eq("eventId", args.eventId).gt("claimedBy", "")
       )
       .collect();
-    const claimedSet = new Set<string>();
+    const claimedCounts = new Map<string, number>();
     for (const c of claimedCodes) {
-      if (c.claimedBy) claimedSet.add(c.claimedBy);
+      if (!c.claimedBy) continue;
+      claimedCounts.set(c.claimedBy, (claimedCounts.get(c.claimedBy) ?? 0) + 1);
     }
     if (isSelfEnrolling) {
       return {
-        total: claimedSet.size,
-        claimed: claimedSet.size,
+        total: claimedCounts.size,
+        claimed: claimedCounts.size,
         unclaimed: 0,
       };
     }
@@ -76,13 +78,20 @@ export const summary = query({
       .collect();
     let unclaimed = 0;
     let totalEntries = 0;
+    let pendingEntries = 0;
     for (const e of emails) {
-      if (!claimedSet.has(e.email)) unclaimed++;
-      totalEntries += e.entryCount ?? 1;
+      const count = claimedCounts.get(e.email) ?? 0;
+      // Remove unclaimed counts people with no codes, not outstanding entries.
+      if (count === 0) unclaimed++;
+      if (event.countDuplicateEntries) {
+        const progress = entryProgress(e.entryCount, count);
+        totalEntries += progress.total;
+        pendingEntries += progress.pending;
+      }
     }
     return {
       total: emails.length,
-      ...(event.countDuplicateEntries ? { totalEntries } : {}),
+      ...(event.countDuplicateEntries ? { totalEntries, pendingEntries } : {}),
       claimed: emails.length - unclaimed,
       unclaimed,
     };
@@ -192,8 +201,11 @@ export const listPage = query({
         )
         .collect();
       const claimed = claimedRows.length > 0;
-      if (filter === "claimed" && !claimed) continue;
-      if (filter === "unclaimed" && claimed) continue;
+      const fullyClaimed = event.countDuplicateEntries
+        ? entryProgress(row.entryCount, claimedRows.length).pending === 0
+        : claimed;
+      if (filter === "claimed" && !fullyClaimed) continue;
+      if (filter === "unclaimed" && fullyClaimed) continue;
       page.push({
         id: row._id,
         email: row.email,
