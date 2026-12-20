@@ -1,13 +1,12 @@
-export type EmailStatusFilter = "all" | "claimed" | "unclaimed";
+export const EMAIL_STATUS_FILTERS = ["all", "claimed", "unclaimed"] as const;
+export type EmailStatusFilter = (typeof EMAIL_STATUS_FILTERS)[number];
 
-export const EMAIL_STATUS_FILTERS: {
-  value: EmailStatusFilter;
-  label: string;
-}[] = [
-  { value: "all", label: "All" },
-  { value: "claimed", label: "Claimed" },
-  { value: "unclaimed", label: "Unclaimed" },
-];
+export function entryProgress(entryCount: number | undefined, codeCount: number) {
+  const total = entryCount ?? 1;
+  // Removing a winner and adding them back can leave them with more codes than entries.
+  const claimed = Math.min(total, codeCount);
+  return { total, claimed, pending: total - claimed };
+}
 
 // Case-insensitive substring match on the address (a blank query matches
 // all), optionally narrowed to addresses that have or haven't claimed a code.
