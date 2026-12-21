@@ -2,9 +2,11 @@ import { convexTest } from "convex-test";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
-import ManageEvent from "../components/ManageEvent";
+import ManageEvent, { ReclaimConfirmation } from "../components/ManageEvent";
+import { AlertDialog } from "../components/ui/alert-dialog";
 import { api } from "../convex/_generated/api";
 import schema from "../convex/schema";
+import { mutationError } from "../lib/stripe-form";
 
 const modules = import.meta.glob("../convex/**/*.ts");
 const queries = new Map<string, unknown>();
@@ -26,10 +28,11 @@ vi.mock("convex/react", () => ({
 
 afterEach(() => {
   queries.clear();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
-async function setup(countDuplicateEntries: boolean) {
+async function setup(countDuplicateEntries: boolean, codes = ["A", "B", "C", "D", "E", "F"]) {
   vi.stubEnv("RESEND_API_KEY", undefined);
   const t = convexTest(schema, modules);
   const org = t.withIdentity({ subject: "org", email: "org@example.com", emailVerified: true });
@@ -39,7 +42,7 @@ async function setup(countDuplicateEntries: boolean) {
     await ctx.db.insert("eventAdmins", { eventId: id, email: "org@example.com" });
     return id;
   });
-  await org.mutation(api.codes.add, { eventId, codes: ["A", "B", "C", "D", "E", "F"] });
+  await org.mutation(api.codes.add, { eventId, codes });
   const add = (emails: string[]) => org.mutation(api.emails.add, { eventId, emails });
   async function claim() {
     const result = await winner.mutation(api.claims.claim, { slug });
@@ -62,6 +65,118 @@ async function setup(countDuplicateEntries: boolean) {
   }
   return { org, eventId, winner, add, claim, list, summary, dashboard };
 }
+
+test("a three-code review cannot delete five claims; a fresh review resets all five", async () => {
+  const { org, eventId, add, claim, list, summary } = await setup(true, ["SYN-A", "SYN-B", "SYN-C"]);
+  const target = { eventId, email };
+  const preview = () => org.query(api.claims.reclaimPreview, target);
+  const resetLogs = async () => (await org.query(api.auditLog.list, { eventId }))
+    .filter((row) => row.action === "allow_reclaim");
+  await add([email, email, email]);
+  const first = await org.mutation(api.claims.walkUpDispense, target);
+  if (!first.ok) throw new Error(first.error);
+  await add([email, email]);
+  const reviewed = await preview();
+  expect(reviewed.codes).toHaveLength(3);
+  expect(reviewed.codes.map((c) => c.code)).toEqual((await list("unclaimed"))[0].claimedCodes);
+  expect(reviewed.pickupIds).toHaveLength(1);
+  expect(JSON.stringify(reviewed)).not.toContain(first.pickupToken);
+  const html = renderToStaticMarkup(
+    <AlertDialog open>
+      <ReclaimConfirmation target={{ ...target, reviewed }} perEntry />
+    </AlertDialog>
+  );
+  expect(html).toContain(`Let ${email} claim again?`);
+  expect(html).toContain("permanently deletes all 3 codes");
+  expect(html).toContain("never return to the pool");
+  expect(html).toContain("pickup links will stop working");
+  expect(html).toContain("keep their list entries");
+  expect(html).toContain("Delete all 3 codes");
+  for (const { code } of reviewed.codes) expect(html).toContain(`<code>${code}</code>`);
+
+  await org.mutation(api.codes.add, { eventId, codes: ["SYN-D", "SYN-E"] });
+  const collected = await claim();
+  expect(collected.codes).toHaveLength(5);
+  const inventory = await org.query(api.codes.list, { eventId });
+  const event = await org.query(api.events.get, { id: eventId });
+  const error = await org.mutation(api.claims.allowReclaim, { ...target, reviewed })
+    .catch((err: unknown) => err);
+  expect(mutationError(error, "fallback")).toContain("Nothing was deleted. Reopen Allow re-claim");
+  expect(await org.query(api.codes.list, { eventId })).toEqual(inventory);
+  expect(await org.query(api.events.get, { id: eventId })).toEqual(event);
+  expect(await summary()).toMatchObject({ totalEntries: 5, pendingEntries: 0 });
+  expect(await resetLogs()).toEqual([]);
+  expect(await claim()).toEqual({ ...collected, alreadyClaimed: true });
+
+  const fresh = await preview();
+  expect(fresh.codes).toHaveLength(5);
+  expect(fresh.pickupIds).toEqual(reviewed.pickupIds);
+  const duplicated = { ...fresh, codes: [fresh.codes[0], ...fresh.codes.slice(0, 4)] };
+  await expect(org.mutation(api.claims.allowReclaim, { ...target, reviewed: duplicated }))
+    .rejects.toThrow("Nothing was deleted");
+  fresh.codes.reverse();
+  expect(await org.mutation(api.claims.allowReclaim, { ...target, reviewed: fresh }))
+    .toEqual({ removed: 5 });
+  expect(await org.query(api.codes.list, { eventId })).toEqual([]);
+  expect(await summary()).toMatchObject({ totalEntries: 5, pendingEntries: 5 });
+  expect(await org.mutation(api.claims.redeemPickup, { token: first.pickupToken }))
+    .toEqual({ ok: false, reason: "invalid" });
+  expect(await resetLogs()).toHaveLength(5);
+  await org.mutation(api.codes.add, { eventId, codes: ["F", "G", "H", "I", "J"] });
+  const replacement = await claim();
+  expect(replacement.codes).toHaveLength(5);
+  expect(await claim()).toEqual({ ...replacement, alreadyClaimed: true });
+});
+
+test("an ordinary reset requires an admin and a completed review", async () => {
+  const { org, eventId, winner, add, claim, list } = await setup(false, ["ONE"]);
+  const target = { eventId, email };
+  await add([email]);
+  await claim();
+  const reviewed = await org.query(api.claims.reclaimPreview, target);
+  const render = (review: { reviewed?: typeof reviewed; error?: string }) => renderToStaticMarkup(
+    <AlertDialog open>
+      <ReclaimConfirmation target={{ ...target, ...review }} perEntry={false} />
+    </AlertDialog>
+  );
+  expect(render({})).not.toContain("alert-dialog-action");
+  expect(render({ error: "Failed to load claimed codes." })).not.toContain("alert-dialog-action");
+  const html = render({ reviewed });
+  expect(html).toContain("Delete 1 code");
+  expect(html).toContain("<code>ONE</code>");
+  expect(html).not.toContain("pickup links");
+  await expect(winner.query(api.claims.reclaimPreview, target)).rejects.toThrow("Not an admin");
+  await expect(winner.mutation(api.claims.allowReclaim, { ...target, reviewed })).rejects.toThrow("Not an admin");
+  // @ts-expect-error Old tabs send only the participant and event.
+  await expect(org.mutation(api.claims.allowReclaim, target)).rejects.toThrow();
+  expect(await org.mutation(api.claims.allowReclaim, { ...target, reviewed })).toEqual({ removed: 1 });
+  expect(await list("unclaimed")).toMatchObject([{ email, claimedCodes: [] }]);
+  await expect(org.mutation(api.claims.allowReclaim, { ...target, reviewed }))
+    .rejects.toThrow("Nothing was deleted");
+});
+
+test("even a single code with the same text can be a different claim", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const { org, eventId, add, claim, list } = await setup(false, ["ONE"]);
+  const target = { eventId, email };
+  await add([email]);
+  await claim();
+  const reviewed = await org.query(api.claims.reclaimPreview, target);
+  await org.mutation(api.codes.release, { id: reviewed.codes[0].id, claimedBy: email });
+  vi.setSystemTime(Date.now() + 1000);
+  await claim();
+  await expect(org.mutation(api.claims.allowReclaim, { ...target, reviewed }))
+    .rejects.toThrow("Nothing was deleted");
+
+  const fresh = await org.query(api.claims.reclaimPreview, target);
+  await org.mutation(api.codes.release, { id: fresh.codes[0].id, claimedBy: email });
+  await org.mutation(api.codes.remove, { id: fresh.codes[0].id });
+  await org.mutation(api.codes.add, { eventId, codes: ["ONE"] });
+  await claim();
+  await expect(org.mutation(api.claims.allowReclaim, { ...target, reviewed: fresh }))
+    .rejects.toThrow("Nothing was deleted");
+  expect((await list("claimed"))[0].claimedCodes).toEqual(["ONE"]);
+});
 
 test("organizers see a topped-up prize as pending until the winner collects the rest", async () => {
   const { org, eventId, winner, add, claim, list, summary, dashboard } = await setup(true);

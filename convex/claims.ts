@@ -5,7 +5,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isEventAdmin, requireEventAdmin } from "./admins";
 import { logAudit } from "./auditLog";
@@ -691,24 +691,89 @@ export const markInstructionsRead = mutation({
   },
 });
 
-// Admin action: lets a participant claim again after an issue with their
-// dispensed code. Deletes the code(s) they already claimed — the code may be
-// broken or compromised, so it must not return to the pool — which clears the
-// one-claim-per-attendee check in `claim`. `email` is the participant key:
-// an email address or an "@handle".
-export const allowReclaim = mutation({
-  args: { eventId: v.id("events"), email: v.string() },
+const reclaimTarget = { eventId: v.id("events"), email: v.string() };
+const reclaimSnapshot = v.object({
+  codes: v.array(
+    v.object({
+      id: v.id("codes"),
+      code: v.string(),
+      codeType: v.optional(v.string()),
+      claimedAt: v.optional(v.number()),
+    })
+  ),
+  pickupIds: v.array(v.id("pickupTokens")),
+});
+
+async function reclaimRows(
+  ctx: QueryCtx | MutationCtx,
+  args: { eventId: Id<"events">; email: string }
+) {
+  const actorEmail = await requireEventAdmin(ctx, args.eventId);
+  const email = args.email.trim().toLowerCase();
+  const claimed = await ctx.db
+    .query("codes")
+    .withIndex("by_event_claimedBy", (q) =>
+      q.eq("eventId", args.eventId).eq("claimedBy", email)
+    )
+    .collect();
+  if (!claimed.length) {
+    throw new ConvexError(
+      `${email} has no claimed codes for this event. Nothing was deleted.`
+    );
+  }
+  const pickupRows = await ctx.db
+    .query("pickupTokens")
+    .withIndex("by_event_email", (q) =>
+      q.eq("eventId", args.eventId).eq("email", email)
+    )
+    .collect();
+  return { actorEmail, email, claimed, pickupRows };
+}
+
+// Read the full reset once, independent of pagination. Never send pickup secrets.
+export const reclaimPreview = query({
+  args: reclaimTarget,
+  returns: reclaimSnapshot,
   handler: async (ctx, args) => {
-    const actorEmail = await requireEventAdmin(ctx, args.eventId);
-    const email = args.email.trim().toLowerCase();
-    const claimed = await ctx.db
-      .query("codes")
-      .withIndex("by_event_claimedBy", (q) =>
-        q.eq("eventId", args.eventId).eq("claimedBy", email)
-      )
-      .collect();
-    if (claimed.length === 0) {
-      throw new Error(`${email} has not claimed a code for this event.`);
+    const { claimed, pickupRows } = await reclaimRows(ctx, args);
+    return {
+      codes: claimed.map(({ _id, code, codeType, claimedAt }) => ({
+        id: _id,
+        code,
+        codeType,
+        claimedAt,
+      })),
+      pickupIds: pickupRows.map((row) => row._id),
+    };
+  },
+});
+
+// Reset all claims or none. A released code can be claimed again with the
+// same ID, so compare the claim time too, inside the deleting transaction.
+export const allowReclaim = mutation({
+  args: { ...reclaimTarget, reviewed: reclaimSnapshot },
+  handler: async (ctx, args) => {
+    const { actorEmail, email, claimed, pickupRows } = await reclaimRows(ctx, args);
+    const { codes, pickupIds } = args.reviewed;
+    const reviewedCodes = new Map(codes.map((code) => [code.id, code]));
+    const reviewedPickups = new Set(pickupIds);
+    if (
+      claimed.length !== codes.length ||
+      claimed.some((row) => {
+        const seen = reviewedCodes.get(row._id);
+        return (
+          !seen ||
+          seen.code !== row.code ||
+          seen.codeType !== row.codeType ||
+          seen.claimedAt !== row.claimedAt
+        );
+      }) ||
+      pickupRows.length !== pickupIds.length ||
+      pickupRows.some((row) => !reviewedPickups.has(row._id))
+    ) {
+      throw new ConvexError(
+        "Claims or pickup links changed. Nothing was deleted. Reopen Allow re-claim to review them again."
+      );
     }
     for (const code of claimed) {
       await ctx.db.delete(code._id);
@@ -720,12 +785,6 @@ export const allowReclaim = mutation({
         details: `Deleted claimed code ${code.code} so ${email} can claim again`,
       });
     }
-    const pickupRows = await ctx.db
-      .query("pickupTokens")
-      .withIndex("by_event_email", (q) =>
-        q.eq("eventId", args.eventId).eq("email", email)
-      )
-      .collect();
     for (const row of pickupRows) {
       await ctx.db.delete(row._id);
     }

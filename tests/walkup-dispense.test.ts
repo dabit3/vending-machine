@@ -362,6 +362,34 @@ describe("walkUpDispense & redeemPickup", () => {
     }
   });
 
+  test("a new pickup link invalidates a review even when both blocks' claims are unchanged", async () => {
+    vi.stubEnv("RESEND_API_KEY", undefined);
+    const { t, admin, eventId } = await setupEvent({
+      claimMode: "all",
+      codeBlocks: [
+        { codeType: "API", codes: ["API-1"] },
+        { codeType: "Web", codes: ["WEB-1", "WEB-2"] },
+      ],
+    });
+    const target = { eventId, email: "both@example.com" };
+    await admin.mutation(api.claims.walkUpDispense, target);
+    const reviewed = await admin.query(api.claims.reclaimPreview, target);
+    expect(reviewed.codes.map((c) => c.codeType)).toEqual(["API", "Web"]);
+    const repeat = await admin.mutation(api.claims.walkUpDispense, target);
+    if (!repeat.ok) throw new Error("expected a new pickup link");
+    const fresh = await admin.query(api.claims.reclaimPreview, target);
+    expect(fresh.codes).toEqual(reviewed.codes);
+    expect(fresh.pickupIds).toHaveLength(2);
+    await expect(admin.mutation(api.claims.allowReclaim, { ...target, reviewed }))
+      .rejects.toThrow("Nothing was deleted");
+    expect(await admin.query(api.claims.reclaimPreview, target)).toEqual(fresh);
+    expect(await admin.mutation(api.claims.allowReclaim, { ...target, reviewed: fresh }))
+      .toEqual({ removed: 2 });
+    expect(await t.mutation(api.claims.redeemPickup, { token: repeat.pickupToken }))
+      .toEqual({ ok: false, reason: "invalid" });
+    expect(await admin.query(api.events.get, { id: eventId })).toMatchObject({ codeTypes: ["Web"] });
+  });
+
   test("dispenses X-identified walk-up without emailing", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test_key");
     const fetchMock = vi.fn();
@@ -432,9 +460,10 @@ describe("walkUpDispense & redeemPickup", () => {
       email: "rev@example.com",
     });
     if (!revRes.ok) throw new Error("expected ok");
+    const target = { eventId, email: "rev@example.com" };
     await admin.mutation(api.claims.allowReclaim, {
-      eventId,
-      email: "rev@example.com",
+      ...target,
+      reviewed: await admin.query(api.claims.reclaimPreview, target),
     });
     expect(
       await t.mutation(api.claims.redeemPickup, { token: revRes.pickupToken }),
