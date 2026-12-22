@@ -161,6 +161,13 @@ import {
   shouldListAllowedDomains,
 } from "@/lib/allowed-domains";
 
+type ReclaimTarget = {
+  eventId: Id<"events">;
+  email: string;
+  reviewed?: FunctionReturnType<typeof api.claims.reclaimPreview>;
+  error?: string;
+};
+
 export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const convex = useConvex();
   const { isAuthenticated } = useConvexAuth();
@@ -201,7 +208,6 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const approveFlagged = useMutation(api.emails.approveFlagged).withOptimisticUpdate(optimistic.approveFlaggedOptimistic);
   const rejectFlagged = useMutation(api.emails.rejectFlagged).withOptimisticUpdate(optimistic.rejectFlaggedOptimistic);
   const addCodes = useMutation(api.codes.add);
-  const allowReclaim = useMutation(api.claims.allowReclaim).withOptimisticUpdate(optimistic.allowReclaimOptimistic);
   const removeCode = useMutation(api.codes.remove).withOptimisticUpdate(optimistic.removeCodeOptimistic);
   const releaseCode = useMutation(api.codes.release).withOptimisticUpdate(optimistic.releaseCodeOptimistic);
   const renameCodeType = useMutation(api.codes.renameType).withOptimisticUpdate(optimistic.renameTypeOptimistic);
@@ -232,10 +238,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const detailsFormRef = useRef<EventDetailsFormHandle>(null);
   const [detailsDirty, setDetailsDirty] = useState(false);
   const [savingPreview, setSavingPreview] = useState(false);
-  const [reclaimTarget, setReclaimTarget] = useState<{
-    email: string;
-    codes: string[];
-  } | null>(null);
+  const [reclaimTarget, setReclaimTarget] = useState<ReclaimTarget | null>(null);
   const [releaseTarget, setReleaseTarget] = useState<{
     id: Id<"codes">;
     code: string;
@@ -607,6 +610,24 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
       }
     } finally {
       setEmailBusy(false);
+    }
+  }
+
+  async function reviewReclaim(email: string) {
+    const target = { eventId: id, email };
+    setReclaimTarget(target);
+    // Freeze what the organizer sees. A late response must not replace a
+    // different confirmation or reopen one that was canceled.
+    try {
+      const reviewed = await convex.query(api.claims.reclaimPreview, target);
+      setReclaimTarget((open) =>
+        open === target ? { ...target, reviewed } : open
+      );
+    } catch (err) {
+      const error = mutationError(err, "Failed to load claimed codes.");
+      setReclaimTarget((open) =>
+        open === target ? { ...target, error } : open
+      );
     }
   }
 
@@ -1436,13 +1457,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                                 : `Failed to block ${e.email}`
                             )
                           ),
-                  onReclaim: e.claimed
-                    ? () =>
-                        setReclaimTarget({
-                          email: e.email,
-                          codes: e.claimedCodes,
-                        })
-                    : undefined,
+                  onReclaim: e.claimed ? () => reviewReclaim(e.email) : undefined,
                   onRemove:
                     emailId === undefined
                       ? undefined
@@ -1473,49 +1488,15 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
               }
             />
             <AlertDialog
-              open={reclaimTarget !== null}
+              open={reclaimTarget?.eventId === id}
               onOpenChange={(open) => {
                 if (!open) setReclaimTarget(null);
               }}
             >
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    Let {reclaimTarget?.email} claim again?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This deletes the code they already claimed (
-                    {reclaimTarget?.codes.join(", ")}) so they can claim a
-                    fresh one. Use this when the dispensed code had an issue.
-                    The old code will not return to the pool.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={() => {
-                      const target = reclaimTarget;
-                      setReclaimTarget(null);
-                      if (!target) return;
-                      allowReclaim({ eventId: id, email: target.email })
-                        .then(() =>
-                          toast.success(
-                            `${target.email} can now claim a new code`
-                          )
-                        )
-                        .catch((err) =>
-                          toast.error(
-                            err instanceof Error
-                              ? err.message
-                              : "Failed to allow re-claim"
-                          )
-                        );
-                    }}
-                  >
-                    <RotateCcw data-icon="inline-start" />
-                    Allow re-claim
-                  </AlertDialogAction>
-                </AlertDialogFooter>
+              <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+                {reclaimTarget && (
+                  <ReclaimConfirmation target={reclaimTarget} perEntry={perEntry} />
+                )}
               </AlertDialogContent>
             </AlertDialog>
           </CardContent>
@@ -1918,6 +1899,74 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
 
       <EventAdminsCard eventId={id} />
     </div>
+  );
+}
+
+export function ReclaimConfirmation({
+  target: { eventId, email, reviewed, error },
+  perEntry,
+}: {
+  target: ReclaimTarget;
+  perEntry: boolean;
+}) {
+  const allowReclaim = useMutation(api.claims.allowReclaim);
+  const count = reviewed?.codes.length;
+
+  async function confirm() {
+    if (!reviewed) return;
+    try {
+      const { removed } = await allowReclaim({ eventId, email, reviewed });
+      toast.success(
+        `Deleted ${removed} claimed code${removed === 1 ? "" : "s"} for ${email}`
+      );
+    } catch (err) {
+      toast.error(mutationError(err, "Failed to allow re-claim"));
+    }
+  }
+
+  return (
+    <>
+      <AlertDialogHeader>
+        <AlertDialogTitle>Let {email} claim again?</AlertDialogTitle>
+        <AlertDialogDescription>
+          {reviewed ? (
+            <>
+              This permanently deletes {count === 1 ? "the code" : `all ${count} codes`}{" "}
+              they claimed for this event. Deleted codes never return to the pool.
+              Blocks left empty are removed. This does not revoke Stripe promotion codes.{" "}
+              {reviewed.pickupIds.length > 0 &&
+                "Any outstanding walk-up pickup links will stop working. "}
+              {perEntry && "They keep their list entries. "}
+              They can claim again if eligible and enough codes are available.
+            </>
+          ) : (
+            <span role="status">{error ?? "Loading claimed codes…"}</span>
+          )}
+        </AlertDialogDescription>
+      </AlertDialogHeader>
+      {reviewed && (
+        <ul
+          aria-label="Codes to delete"
+          className="max-h-[30dvh] overflow-y-auto text-sm wrap-anywhere"
+        >
+          {reviewed.codes.map(({ id, code, codeType }) => (
+            <li key={id}>
+              {codeType && `${codeType}: `}
+              <code>{code}</code>
+            </li>
+          ))}
+        </ul>
+      )}
+      <AlertDialogFooter>
+        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        {reviewed && (
+          <AlertDialogAction variant="destructive" onClick={confirm}>
+            <Trash2 data-icon="inline-start" />
+            {count === 1 ? "Delete 1 code" : `Delete all ${count} codes`}
+          </AlertDialogAction>
+        )}
+      </AlertDialogFooter>
+    </>
   );
 }
 
