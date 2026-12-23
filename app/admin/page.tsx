@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { useMutation, useQueries, useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { looksLikeAttendeeQuery } from "@/lib/attendee-identity";
+import { isValidEmailAddress, looksLikeAttendeeQuery } from "@/lib/attendee-identity";
 import { getStockStatus, type EventHealthStats } from "@/lib/event-health";
 import { markdownToPlainText } from "@/lib/markdown-plain";
 import FavoriteButton from "@/components/FavoriteButton";
@@ -59,6 +59,7 @@ type DashboardEventStats = EventHealthStats & {
 const RECENT_PAST_DAYS = 14;
 const OLDER_PAGE_SIZE = 25;
 const DASHBOARD_STATS_CHUNK_SIZE = 5;
+const SEARCH_DEBOUNCE_MS = 250;
 
 function buildDashboardStatsQueries(
   baseStatsKey: string,
@@ -264,16 +265,26 @@ export default function AdminDashboard() {
   const syncAllStripeRedemptions = useMutation(
     api.codes.syncAllStripeRedemptions,
   );
+  const nameFilter = searchInput.trim().toLowerCase();
+  const attendeeLike = looksLikeAttendeeQuery(nameFilter);
+  const lookupReady = nameFilter !== "" && searchQuery === nameFilter;
+  const showAttendeeResults = lookupReady || isValidEmailAddress(nameFilter);
+
+  // Show the loading state immediately, but let typing settle before querying.
+  // Enter still submits immediately, including for handles and X profile URLs.
+  useEffect(() => {
+    if (!showAttendeeResults || lookupReady) return;
+    const timer = setTimeout(() => setSearchQuery(nameFilter), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [nameFilter, showAttendeeResults, lookupReady]);
   const search = useQuery(
     api.events.searchByAttendee,
-    searchQuery ? { query: searchQuery } : "skip"
+    lookupReady ? { query: nameFilter } : "skip"
   );
   // Attendee search results do not carry the viewer's stars.
   const starredIds = new Set(
     events?.filter((e) => e.favorite).map((e) => e._id as string),
   );
-  const nameFilter = searchInput.trim().toLowerCase();
-  const attendeeLike = looksLikeAttendeeQuery(searchInput);
   const filtered = nameFilter
     ? events?.filter(
         (e) =>
@@ -447,7 +458,7 @@ export default function AdminDashboard() {
             className="flex-1"
             onSubmit={(e) => {
               e.preventDefault();
-              if (attendeeLike) setSearchQuery(searchInput.trim());
+              if (attendeeLike) setSearchQuery(nameFilter);
             }}
           >
             <InputGroup className="h-10 sm:max-w-md">
@@ -461,10 +472,12 @@ export default function AdminDashboard() {
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
-                  if (e.target.value.trim() !== searchQuery) setSearchQuery("");
+                  if (e.target.value.trim().toLowerCase() !== searchQuery) {
+                    setSearchQuery("");
+                  }
                 }}
               />
-              {attendeeLike && !searchQuery ? (
+              {attendeeLike && !lookupReady ? (
                 <InputGroupAddon align="inline-end">
                   <InputGroupButton type="submit" variant="secondary" size="xs">
                     Find attendee
@@ -508,13 +521,13 @@ export default function AdminDashboard() {
         </div>
       ) : null}
 
-      {searchQuery ? (
+      {showAttendeeResults ? (
         <section aria-live="polite" className="mb-12">
           <div className="flex items-baseline justify-between gap-4">
             <h2 className="min-w-0 truncate text-sm font-medium text-muted-foreground">
               Events for{" "}
               <span className="font-mono text-foreground">
-                {search?.key ?? searchQuery}
+                {search?.key ?? nameFilter}
               </span>
             </h2>
             {search ? (
@@ -582,7 +595,7 @@ export default function AdminDashboard() {
           </EmptyHeader>
         </Empty>
       ) : nameFilter && current.length + past.length + older.length + archived.length === 0 ? (
-        searchQuery ? null : (
+        showAttendeeResults ? null : (
           <p className="text-sm text-muted-foreground" aria-live="polite">
             No events match &ldquo;{searchInput.trim()}&rdquo;.
             {attendeeLike

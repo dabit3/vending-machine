@@ -22,6 +22,7 @@ import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import AttendeeMatchBadges from "@/components/AttendeeMatchBadges";
 import { cn } from "@/lib/utils";
+import { canonicalIdentityKey, isValidEmailAddress } from "@/lib/attendee-identity";
 import {
   daysSinceEventEnded,
   formatEventDateRange,
@@ -55,11 +56,16 @@ export default function BlacklistPage() {
   }
 
   const normalizedSearch = search.trim().toLowerCase();
+  const canonicalSearch = isValidEmailAddress(normalizedSearch)
+    ? canonicalIdentityKey(normalizedSearch)
+    : null;
   const visibleEntries = (entries ?? []).filter(
     (entry) =>
-      normalizedSearch === "" || entry.email.includes(normalizedSearch),
+      entry.email.includes(normalizedSearch) ||
+      (canonicalSearch !== null && canonicalIdentityKey(entry.email) === canonicalSearch),
   );
-  const blacklisted = new Set(entries?.map((entry) => entry.email));
+  const blacklisted = new Set(entries?.map((entry) => canonicalIdentityKey(entry.email)));
+  const isBlacklisted = (address: string) => blacklisted.has(canonicalIdentityKey(address));
 
   // The attendee lookup hits the backend, so it trails typing slightly
   // instead of re-querying on every keystroke.
@@ -76,7 +82,7 @@ export default function BlacklistPage() {
     access?.isGlobalAdmin && historyQuery ? { query: historyQuery } : "skip",
   );
   const historyLoading =
-    history === undefined || historyQuery !== normalizedSearch;
+    entries === undefined || history === undefined || historyQuery !== normalizedSearch;
 
   async function blacklist(address: string) {
     try {
@@ -310,11 +316,11 @@ export default function BlacklistPage() {
                           <span className="truncate text-sm">
                             {attendee.email}
                           </span>
-                          {blacklisted.has(attendee.email) ? (
+                          {isBlacklisted(attendee.email) ? (
                             <Badge variant="destructive">Blacklisted</Badge>
                           ) : null}
                         </span>
-                        {blacklisted.has(attendee.email) ? null : (
+                        {isBlacklisted(attendee.email) ? null : (
                           <Button
                             variant="ghost"
                             size="xs"
