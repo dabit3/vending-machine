@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { getFunctionName } from "convex/server";
 import { afterEach, expect, test, vi } from "vitest";
 import AdminDashboard from "../app/admin/page";
+import BlacklistPage from "../app/admin/blacklist/page";
 
 type Effect = () => void | (() => void);
 const state = vi.hoisted(() => ({
@@ -13,7 +14,7 @@ const state = vi.hoisted(() => ({
   lookup: vi.fn(),
 }));
 
-// Keep the dashboard's text inputs between server renders, without a browser.
+// Keep the admin search inputs between server renders, without a browser.
 vi.mock("react", async (original) => {
   const react = await original<typeof import("react")>();
   return {
@@ -49,24 +50,28 @@ vi.mock("convex/react", () => ({
       return [{ _id: "conf", name: "Conference", slug: "conf" }];
     if (getFunctionName(ref) === "events:searchByAttendee")
       return state.lookup(args);
+    if (getFunctionName(ref) === "blacklist:list")
+      return [{ _id: "block", email: "guest+old@example.com" }];
+    if (getFunctionName(ref) === "emails:searchAttendees")
+      return { attendees: [{ email: "guest+conf@example.com", events: [] }] };
   },
   useQueries: () => ({}),
   useMutation: () => ({ withOptimisticUpdate: vi.fn() }),
 }));
 
 let cleanup: ReturnType<Effect>[] = [];
-function render() {
+function render(page = <AdminDashboard />) {
   cleanup.forEach((fn) => fn?.());
   state.index = 0;
   state.effects = [];
-  const html = renderToStaticMarkup(<AdminDashboard />);
+  const html = renderToStaticMarkup(page);
   cleanup = state.effects.map((effect) => effect());
   return html;
 }
 
-function change(value: string) {
+function change(value: string, page?: React.ReactElement) {
   state.onChange!({ target: { value } } as React.ChangeEvent<HTMLInputElement>);
-  return render();
+  return render(page);
 }
 
 afterEach(() => {
@@ -129,4 +134,17 @@ test("quick edits only look up the latest email and show the stored alias", () =
   expect(state.lookup).toHaveBeenCalledExactlyOnceWith({
     query: "guest@example.com",
   });
+});
+
+test("history marks aliases already covered by a blacklist entry", () => {
+  vi.useFakeTimers();
+  const page = <BlacklistPage />;
+  render(page);
+  change("guest@example.com", page);
+  vi.runAllTimers();
+  const html = render(page);
+  expect(html).toContain("guest+conf@example.com");
+  expect(html).toContain(">Blacklisted<");
+  expect(html).toContain("guest+old@example.com");
+  expect(html.split("Event history").at(-1)).not.toContain("<button");
 });
