@@ -1,6 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 
 export interface AttendeeMatch {
+  matchedEmail?: string;
+  otherMatches?: AttendeeMatch[];
   participant: boolean;
   blocked?: boolean;
   claimedCode?: string;
@@ -17,7 +19,21 @@ export default function AttendeeMatchBadges({
   match: AttendeeMatch;
 }) {
   return (
+    <>
+      <MatchBadges match={match} />
+      {match.otherMatches?.map((alias) => (
+        <MatchBadges key={alias.matchedEmail} match={alias} />
+      ))}
+    </>
+  );
+}
+
+function MatchBadges({ match }: { match: AttendeeMatch }) {
+  return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      {match.matchedEmail ? (
+        <span className="break-all font-mono">{match.matchedEmail}</span>
+      ) : null}
       {match.claimedCode ? (
         <span>
           Claimed <span className="font-mono">{match.claimedCode}</span>

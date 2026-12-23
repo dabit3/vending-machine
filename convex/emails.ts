@@ -1,4 +1,4 @@
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { adminEmailStatus, requireAdmin, requireEventAdmin } from "./admins";
@@ -14,6 +14,7 @@ import { eventIdentity } from "./identity";
 import { UPLOAD_CHUNK_SIZE } from "../lib/upload-limits";
 import {
   canonicalIdentityKey,
+  isValidEmailAddress,
   normalizeIdentityKey,
 } from "../lib/attendee-identity";
 import { claimHistory, claimHistoryUnlessClaimedInEvent } from "./claimCooldown";
@@ -691,6 +692,74 @@ const ATTENDEE_SEARCH_LIMIT = 20;
 // unbounded number of documents. Far above any real attendee's history.
 const ATTENDEE_HISTORY_ROWS = 500;
 
+// The dashboard needs full rows within the viewer's scope. History only
+// discovers addresses here, so bound each scan before loading exact histories.
+export async function searchRegistrationRows(
+  ctx: QueryCtx,
+  key: string,
+  scope: { eventId?: Id<"events"> } | { prefix: true },
+) {
+  const prefix = "prefix" in scope;
+  const eventId = prefix ? undefined : scope.eventId;
+  const byEmail = (email: string) =>
+    eventId
+      ? ctx.db.query("emails").withIndex("by_event_email", (q) =>
+          q.eq("eventId", eventId).eq("email", email)
+        )
+      : ctx.db.query("emails").withIndex("by_email", (q) => q.eq("email", email));
+  const byClaimant = (email: string) =>
+    eventId
+      ? ctx.db.query("codes").withIndex("by_event_claimedBy", (q) =>
+          q.eq("eventId", eventId).eq("claimedBy", email)
+        )
+      : ctx.db.query("codes").withIndex("by_claimedBy", (q) => q.eq("claimedBy", email));
+
+  const upper = key + "\uffff";
+  const eligible = [prefix
+    ? ctx.db.query("emails").withIndex("by_email", (q) =>
+        q.gte("email", key).lt("email", upper)
+      )
+    : byEmail(key)];
+  const claimed = [prefix
+    ? ctx.db.query("codes").withIndex("by_claimedBy", (q) =>
+        q.gte("claimedBy", key).lt("claimedBy", upper)
+      )
+    : byClaimant(key)];
+
+  if (isValidEmailAddress(key)) {
+    const canonical = canonicalIdentityKey(key);
+    // Also find untagged legacy rows that predate the canonical indexes.
+    if (canonical !== key) {
+      eligible.push(byEmail(canonical));
+      claimed.push(byClaimant(canonical));
+    }
+    eligible.push(eventId
+      ? ctx.db.query("emails").withIndex("by_event_canonicalEmail", (q) =>
+          q.eq("eventId", eventId).eq("canonicalEmail", canonical)
+        )
+      : ctx.db.query("emails").withIndex("by_canonicalEmail", (q) =>
+          q.eq("canonicalEmail", canonical)
+        ));
+    claimed.push(eventId
+      ? ctx.db.query("codes").withIndex("by_event_claimedByCanonical", (q) =>
+          q.eq("eventId", eventId).eq("claimedByCanonical", canonical)
+        )
+      : ctx.db.query("codes").withIndex("by_claimedByCanonical", (q) =>
+          q.eq("claimedByCanonical", canonical)
+        ));
+  }
+
+  const [lists, claims] = await Promise.all([
+    Promise.all(eligible.map((q) => prefix ? q.take(ATTENDEE_SEARCH_ROWS) : q.collect())),
+    Promise.all(claimed.map((q) => prefix ? q.take(ATTENDEE_SEARCH_ROWS) : q.collect())),
+  ]);
+  return {
+    participants: lists.flat(),
+    claims: claims.flat(),
+    hasMore: prefix && [...lists, ...claims].some((rows) => rows.length === ATTENDEE_SEARCH_ROWS),
+  };
+}
+
 // Single timeline for ordering events: the YYYY-MM-DD event date when set,
 // otherwise when the event was created.
 function eventTimestamp(event: Doc<"events">): number {
@@ -704,38 +773,24 @@ function eventTimestamp(event: Doc<"events">): number {
 // Cross-event history for addresses starting with `query`: every event the
 // address was made eligible for, plus any code claims (which may exist even
 // without an eligible-list row, e.g. after a re-claim or list cleanup).
-// Prefix matching lets both lookups stay on their email indexes.
+// Full email addresses also match registered aliases.
 export const searchAttendees = query({
   args: { query: v.string() },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     const prefix = args.query.trim().toLowerCase();
     if (!prefix) return { attendees: [], hasMore: false };
-    const upper = prefix + "\uffff";
-
-    // Discovery pass: a bounded prefix scan of both indexes just to find
-    // which addresses match. Each returned address then gets its own exact
-    // lookups so its history is complete even if the scan cut through it.
-    const eligibleRows = await ctx.db
-      .query("emails")
-      .withIndex("by_email", (q) => q.gte("email", prefix).lt("email", upper))
-      .take(ATTENDEE_SEARCH_ROWS);
-    const claimRows = await ctx.db
-      .query("codes")
-      .withIndex("by_claimedBy", (q) =>
-        q.gte("claimedBy", prefix).lt("claimedBy", upper)
-      )
-      .take(ATTENDEE_SEARCH_ROWS);
+    const found = await searchRegistrationRows(ctx, prefix, { prefix: true });
     const matched = new Set<string>();
-    for (const row of eligibleRows) matched.add(row.email);
-    for (const code of claimRows) {
+    for (const row of found.participants) matched.add(row.email);
+    for (const code of found.claims) {
       if (code.claimedBy) matched.add(code.claimedBy);
     }
+    // An exact match must not be pushed out of the page by aliases.
+    const exact = matched.delete(prefix);
     const emails = [...matched].sort();
-    const hasMore =
-      emails.length > ATTENDEE_SEARCH_LIMIT ||
-      eligibleRows.length === ATTENDEE_SEARCH_ROWS ||
-      claimRows.length === ATTENDEE_SEARCH_ROWS;
+    if (exact) emails.unshift(prefix);
+    const hasMore = emails.length > ATTENDEE_SEARCH_LIMIT || found.hasMore;
 
     type EventHistory = { eligible: boolean; claimedAt: number | null };
     const eventCache = new Map<Id<"events">, Doc<"events"> | null>();

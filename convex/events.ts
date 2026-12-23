@@ -36,6 +36,7 @@ import {
 import type { CodeTerms } from "../lib/block-value";
 import { isBlacklisted } from "./blacklist";
 import { favoriteEventIds } from "./favorites";
+import { searchRegistrationRows } from "./emails";
 import { eventIdentity, resolveViewer, viewerIdentityKeys } from "./identity";
 import {
   adminEmailStatus,
@@ -560,9 +561,8 @@ export const dashboardStats = query({
 
 const X_PROFILE_URL = /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\//i;
 
-// Admin lookup of every managed event an attendee appears on, by exact email
-// or X handle: as a participant, a claimant, a flagged entry, or an access
-// request.
+// Registrations and claims include email aliases. Review decisions, requests
+// and blacklist hits remain specific to the address searched.
 export const searchByAttendee = query({
   args: { query: v.string() },
   handler: async (ctx, args) => {
@@ -589,33 +589,12 @@ export const searchByAttendee = query({
       lookup: (eventId: Id<"events">) => Promise<T[]>
     ) => (await Promise.all((eventIds ?? []).map(lookup))).flat();
 
-    const [participants, claims, flagged, requests, hits] = await Promise.all([
-      eventIds
-        ? perEvent((eventId) =>
-            ctx.db
-              .query("emails")
-              .withIndex("by_event_email", (q) =>
-                q.eq("eventId", eventId).eq("email", key)
-              )
-              .collect()
-          )
-        : ctx.db
-            .query("emails")
-            .withIndex("by_email", (q) => q.eq("email", key))
-            .collect(),
-      eventIds
-        ? perEvent((eventId) =>
-            ctx.db
-              .query("codes")
-              .withIndex("by_event_claimedBy", (q) =>
-                q.eq("eventId", eventId).eq("claimedBy", key)
-              )
-              .collect()
-          )
-        : ctx.db
-            .query("codes")
-            .withIndex("by_claimedBy", (q) => q.eq("claimedBy", key))
-            .collect(),
+    const [registrations, flagged, requests, hits] = await Promise.all([
+      Promise.all(
+        (eventIds ?? [undefined]).map((eventId) =>
+          searchRegistrationRows(ctx, key, { eventId }),
+        ),
+      ),
       eventIds
         ? perEvent((eventId) =>
             ctx.db
@@ -658,6 +637,7 @@ export const searchByAttendee = query({
     ]);
 
     type Match = {
+      matchedEmail?: string;
       participant: boolean;
       blocked: boolean;
       claimedCode?: string;
@@ -666,29 +646,39 @@ export const searchByAttendee = query({
       blacklistRejected: boolean;
       accessRequest?: Doc<"accessRequests">["status"];
     };
-    const matches = new Map<Id<"events">, Match>();
-    const entry = (eventId: Id<"events">) => {
-      let match = matches.get(eventId);
+    // A single event can list several aliases with different claim statuses.
+    const matches = new Map<Id<"events">, Map<string, Match>>();
+    const entry = (eventId: Id<"events">, address = key) => {
+      let byAddress = matches.get(eventId);
+      if (!byAddress) {
+        byAddress = new Map();
+        matches.set(eventId, byAddress);
+      }
+      let match = byAddress.get(address);
       if (!match) {
         match = {
+          matchedEmail: address !== key ? address : undefined,
           participant: false,
           blocked: false,
           flagged: false,
           blacklistRejected: false,
         };
-        matches.set(eventId, match);
+        byAddress.set(address, match);
       }
       return match;
     };
-    for (const row of participants) {
-      const match = entry(row.eventId);
-      match.participant = true;
-      match.blocked = row.blockedAt !== undefined;
-    }
-    for (const row of claims) {
-      const match = entry(row.eventId);
-      match.claimedCode = row.code;
-      match.claimedAt = row.claimedAt;
+    for (const { participants, claims } of registrations) {
+      for (const row of participants) {
+        const match = entry(row.eventId, row.email);
+        match.participant = true;
+        match.blocked = row.blockedAt !== undefined;
+      }
+      for (const row of claims) {
+        if (!row.claimedBy) continue;
+        const match = entry(row.eventId, row.claimedBy);
+        match.claimedCode = row.code;
+        match.claimedAt = row.claimedAt;
+      }
     }
     for (const row of flagged) entry(row.eventId).flagged = true;
     for (const row of requests) entry(row.eventId).accessRequest = row.status;
@@ -701,10 +691,14 @@ export const searchByAttendee = query({
       .filter((event) => event !== null)
       .sort((a, b) => b._creationTime - a._creationTime)
       .flatMap((event) => {
-        const match = matches.get(event._id);
-        return match ? [{ event, match }] : [];
+        const byAddress = matches.get(event._id);
+        if (!byAddress) return [];
+        const rows = [...byAddress.values()];
+        const match = byAddress.get(key) ?? rows[0];
+        const otherMatches = rows.filter((row) => row !== match);
+        return [{ event, match, otherMatches }];
       })
-      .map(({ event, match }) => ({
+      .map(({ event, match, otherMatches }) => ({
         _id: event._id,
         _creationTime: event._creationTime,
         name: event.name,
@@ -716,6 +710,7 @@ export const searchByAttendee = query({
         identity: eventIdentity(event),
         createdBy: event.createdBy,
         ...match,
+        otherMatches,
       }));
     return { key, results };
   },

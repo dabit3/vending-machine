@@ -75,6 +75,153 @@ test("X handles are searchable in any accepted form", async () => {
   }
 });
 
+test.each([
+  ["exact", "guest123@gmail.com", "  Guest123@Gmail.com "],
+  ["registered alias", "gu.est123+conf@googlemail.com", "guest123@gmail.com"],
+  ["searched alias", "guest123@gmail.com", "gu.est123+conf@googlemail.com"],
+  ["custom domain tag", "guest+conf@example.com", "guest@example.com"],
+])(
+  "both global searches find an unclaimed registration: %s",
+  async (_, email, query) => {
+    const { t, ids } = await setup();
+    const admin = t.withIdentity(adminIdentity);
+    const result = await admin.mutation(api.emails.add, {
+      eventId: ids.listed,
+      emails: [email],
+    });
+    expect(result.added).toBe(1);
+    const list = await admin.query(api.emails.listPage, {
+      eventId: ids.listed,
+      search: email,
+      paginationOpts: { cursor: null, numItems: 10 },
+    });
+    expect(list.page).toMatchObject([{ email, claimed: false }]);
+    const dashboard = await admin.query(api.events.searchByAttendee, { query });
+    const history = await admin.query(api.emails.searchAttendees, { query });
+    expect(dashboard?.results).toMatchObject([
+      { _id: ids.listed, participant: true },
+    ]);
+    if (email !== query.trim().toLowerCase()) {
+      expect(dashboard?.results[0].matchedEmail).toBe(email);
+    }
+    expect(history.attendees).toMatchObject([
+      { email, events: [{ id: ids.listed, eligible: true, claimedAt: null }] },
+    ]);
+  },
+);
+
+test("exact registrations, aliases and claim-only rows keep separate statuses and permissions", async () => {
+  const { t, ids } = await setup();
+  const query = "ada@example.com";
+  const alias = "ada+conf@example.com";
+  await t.run(async (ctx) => {
+    await ctx.db.insert("emails", {
+      eventId: ids.listed,
+      email: alias,
+      canonicalEmail: query,
+      blockedAt: 1,
+    });
+    await ctx.db.insert("codes", {
+      eventId: ids.other,
+      code: "CLAIM",
+      claimedBy: alias,
+      claimedByCanonical: query,
+      claimedAt: 2,
+    });
+  });
+  const admin = t.withIdentity(adminIdentity);
+  const dashboard = await admin.query(api.events.searchByAttendee, { query });
+  const byId = new Map(dashboard?.results.map((r) => [r._id, r]));
+  expect(byId.get(ids.listed)).toMatchObject({
+    participant: true,
+    blocked: false,
+    otherMatches: [{ matchedEmail: alias, blocked: true }],
+  });
+  expect(byId.get(ids.other)).toMatchObject({
+    accessRequest: "pending",
+    participant: false,
+    otherMatches: [
+      { matchedEmail: alias, claimedCode: "CLAIM", participant: false },
+    ],
+  });
+  const history = await admin.query(api.emails.searchAttendees, { query });
+  expect(history.attendees.map((r) => r.email)).toEqual([query, alias]);
+  expect(history.attendees[0].events.map((r) => r.id)).not.toContain(ids.other);
+  expect(history.attendees[1].events).toContainEqual(
+    expect.objectContaining({ id: ids.other, eligible: false, claimedAt: 2 }),
+  );
+  const helper = t.withIdentity(eventAdminIdentity);
+  const scoped = await helper.query(api.events.searchByAttendee, { query });
+  expect(scoped?.results).toMatchObject([
+    { _id: ids.listed, otherMatches: [{ matchedEmail: alias }] },
+  ]);
+  await expect(
+    helper.query(api.emails.searchAttendees, { query }),
+  ).rejects.toThrow();
+});
+
+test("full aliases find legacy addresses without changing partial prefix matching", async () => {
+  const { t, ids } = await setup();
+  const admin = t.withIdentity(adminIdentity);
+  const query = "ada+tag@example.com";
+  const dashboard = await admin.query(api.events.searchByAttendee, { query });
+  expect(dashboard?.results.map((r) => r.name).sort()).toEqual([
+    "Claimed",
+    "Listed",
+  ]);
+  const history = await admin.query(api.emails.searchAttendees, { query });
+  expect(history.attendees).toMatchObject([{ email: "ada@example.com" }]);
+  const partial = await admin.query(api.emails.searchAttendees, {
+    query: "ada+tag@",
+  });
+  expect(partial.attendees).toEqual([]);
+  const prefix = await admin.query(api.emails.searchAttendees, {
+    query: "ADA@",
+  });
+  expect(prefix.attendees[0].events.map((r) => r.id)).toContain(ids.claimed);
+});
+
+test("pending duplicate review is not an eligible registration", async () => {
+  const { t, ids } = await setup();
+  const admin = t.withIdentity(adminIdentity);
+  const query = "pending@example.com";
+  await admin.mutation(api.emails.add, {
+    eventId: ids.listed,
+    emails: [query],
+  });
+  const duplicate = await admin.mutation(api.emails.add, {
+    eventId: ids.other,
+    emails: [query],
+  });
+  expect(duplicate).toMatchObject({ added: 0, flagged: 1 });
+  const dashboard = await admin.query(api.events.searchByAttendee, { query });
+  const history = await admin.query(api.emails.searchAttendees, { query });
+  expect(dashboard?.results.find((r) => r._id === ids.other)).toMatchObject({
+    participant: false,
+    flagged: true,
+  });
+  expect(history.attendees).toMatchObject([
+    { email: query, events: [{ id: ids.listed }] },
+  ]);
+});
+
+test("many aliases cannot displace the exact match from history", async () => {
+  const { t, ids } = await setup();
+  const admin = t.withIdentity(adminIdentity);
+  const query = "guest@example.com";
+  const aliases = Array.from(
+    { length: 21 },
+    (_, i) => `guest+${i}@example.com`,
+  );
+  await admin.mutation(api.emails.add, {
+    eventId: ids.listed,
+    emails: [...aliases, query],
+  });
+  const history = await admin.query(api.emails.searchAttendees, { query });
+  expect(history.hasMore).toBe(true);
+  expect(history.attendees[0].email).toBe(query);
+});
+
 test("event admins only see matches in events they manage", async () => {
   const { t } = await setup();
   const helper = t.withIdentity(eventAdminIdentity);
