@@ -2,6 +2,7 @@ import { convexTest } from "convex-test";
 import { getFunctionName, type FunctionReference } from "convex/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, test, vi } from "vitest";
+import AttendeeMatchBadges from "../components/AttendeeMatchBadges";
 import ManageEvent, { ReclaimConfirmation } from "../components/ManageEvent";
 import { AlertDialog } from "../components/ui/alert-dialog";
 import { api } from "../convex/_generated/api";
@@ -54,6 +55,15 @@ async function setup(countDuplicateEntries: boolean, codes = ["A", "B", "C", "D"
       eventId, filter, search, paginationOpts: { numItems: 10, cursor: null },
     })).page;
   const summary = () => org.query(api.emails.summary, { eventId });
+  async function search(query = email) {
+    const found = await org.query(api.events.searchByAttendee, { query });
+    const match = found?.results.find((r) => r._id === eventId);
+    if (!match) throw new Error("Giveaway missing from search");
+    return renderToStaticMarkup(<AttendeeMatchBadges match={match} />)
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
   async function dashboard() {
     queries.set("admins:canManageEvent", await org.query(api.admins.canManageEvent, { eventId }));
     queries.set("events:get", await org.query(api.events.get, { id: eventId }));
@@ -63,7 +73,7 @@ async function setup(countDuplicateEntries: boolean, codes = ["A", "B", "C", "D"
     const row = html.match(/<li\b[^>]*>.*?<\/li>/g)?.find((item) => item.includes(email));
     return { html, row: row?.replace(/<[^>]+>/g, " ").trim() };
   }
-  return { org, eventId, winner, add, claim, list, summary, dashboard };
+  return { org, eventId, winner, add, claim, list, summary, search, dashboard };
 }
 
 test("a three-code review cannot delete five claims; a fresh review resets all five", async () => {
@@ -179,7 +189,7 @@ test("even a single code with the same text can be a different claim", async () 
 });
 
 test("organizers see a topped-up prize as pending until the winner collects the rest", async () => {
-  const { org, eventId, winner, add, claim, list, summary, dashboard } = await setup(true);
+  const { org, eventId, winner, add, claim, list, summary, search, dashboard } = await setup(true);
   await add(Array(3).fill(email));
   const first = await claim();
   expect(first.codes).toHaveLength(3);
@@ -198,6 +208,7 @@ test("organizers see a topped-up prize as pending until the winner collects the 
   expect.soft(partial.html.includes(">Fully claimed</button>")).toBe(true);
   expect.soft(partial.row).toContain("3 of 5 claimed");
   expect.soft(partial.row).toContain("2 pending");
+  expect.soft(await search()).toBe("3 of 5 claimed 2 pending");
   expect.soft(partial.row).not.toContain("Claimed");
   expect.soft(partial.html.includes("Remove unclaimed")).toBe(false);
   expect.soft(partial.html.includes(`Allow ${email} to claim again`)).toBe(true);
@@ -222,10 +233,33 @@ test("organizers see a topped-up prize as pending until the winner collects the 
   expect.soft(complete.html.includes("0 entries pending")).toBe(true);
   expect.soft(complete.row).toContain("5 of 5 claimed");
   expect.soft(complete.row).toContain("Fully claimed");
+  expect.soft(await search()).toBe("5 of 5 claimed Fully claimed");
+});
+
+test("search counts each claim once and keeps a winner and their alias separate", async () => {
+  const { org, eventId, add, claim, search } = await setup(true);
+  const alias = "winner+guest@example.com";
+  await add([email, email, alias]);
+  await claim();
+  await add([email]);
+  expect(await search()).toBe(
+    `2 of 3 claimed 1 pending ${alias} 0 of 1 claimed 1 pending`,
+  );
+
+  const pickup = await org.mutation(api.claims.walkUpDispense, { eventId, email: alias });
+  expect(pickup.ok).toBe(true);
+  expect(await search()).toBe(
+    `2 of 3 claimed 1 pending ${alias} 1 of 1 claimed Fully claimed`,
+  );
+  await add([alias, alias, alias]);
+  // Both addresses now match their exact index and the shared canonical index.
+  expect(await search(alias)).toBe(
+    `1 of 4 claimed 3 pending ${email} 2 of 3 claimed 1 pending`,
+  );
 });
 
 test("a re-added winner's extra codes do not offset another winner's pending entries", async () => {
-  const { org, eventId, add, claim, list, summary, dashboard } = await setup(true);
+  const { org, eventId, add, claim, list, summary, search, dashboard } = await setup(true);
   await add([email, email]);
   await claim();
   const [winner] = await org.query(api.emails.list, { eventId });
@@ -237,12 +271,14 @@ test("a re-added winner's extra codes do not offset another winner's pending ent
   const { html, row } = await dashboard();
   expect(html).toContain("1 entry pending");
   expect(row).toContain("1 of 1 claimed");
+  expect(await search()).toBe("1 of 1 claimed Fully claimed");
 });
 
 test("ordinary lists still count and filter people, not entries", async () => {
-  const { add, claim, list, summary, dashboard } = await setup(false);
+  const { add, claim, list, summary, search, dashboard } = await setup(false);
   await add([email, email, "other@example.com"]);
-  expect((await claim()).codes).toHaveLength(1);
+  const { codes } = await claim();
+  expect(codes).toHaveLength(1);
   expect(await summary()).toEqual({ total: 2, claimed: 1, unclaimed: 1 });
   expect(await list("claimed")).toMatchObject([{ email }]);
   expect(await list("unclaimed")).toMatchObject([{ email: "other@example.com" }]);
@@ -252,4 +288,5 @@ test("ordinary lists still count and filter people, not entries", async () => {
   expect(html).toContain(">Unclaimed</button>");
   expect(row).toContain("Claimed");
   expect(row).not.toContain("Fully claimed");
+  expect(await search()).toContain(`Claimed ${codes[0].code} ·`);
 });
