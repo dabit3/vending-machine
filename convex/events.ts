@@ -8,6 +8,7 @@ import { internal } from "./_generated/api";
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { normalizeEmail, normalizeXHandle } from "../lib/attendee-identity";
+import { entryProgress } from "../lib/email-search";
 import {
   hasAllowedDomains,
   MAX_ALLOWED_DOMAINS,
@@ -640,6 +641,8 @@ export const searchByAttendee = query({
       matchedEmail?: string;
       participant: boolean;
       blocked: boolean;
+      entryCount?: number;
+      claimedIds: Set<Id<"codes">>;
       claimedCode?: string;
       claimedAt?: number;
       flagged: boolean;
@@ -660,6 +663,7 @@ export const searchByAttendee = query({
           matchedEmail: address !== key ? address : undefined,
           participant: false,
           blocked: false,
+          claimedIds: new Set(),
           flagged: false,
           blacklistRejected: false,
         };
@@ -671,11 +675,14 @@ export const searchByAttendee = query({
       for (const row of participants) {
         const match = entry(row.eventId, row.email);
         match.participant = true;
+        match.entryCount = row.entryCount;
         match.blocked = row.blockedAt !== undefined;
       }
       for (const row of claims) {
         if (!row.claimedBy) continue;
         const match = entry(row.eventId, row.claimedBy);
+        // Exact and canonical lookups can return the same code document.
+        match.claimedIds.add(row._id);
         match.claimedCode = row.code;
         match.claimedAt = row.claimedAt;
       }
@@ -696,7 +703,18 @@ export const searchByAttendee = query({
         const rows = [...byAddress.values()];
         const match = byAddress.get(key) ?? rows[0];
         const otherMatches = rows.filter((row) => row !== match);
-        return [{ event, match, otherMatches }];
+        const summarize = ({ entryCount, claimedIds, ...row }: Match) => ({
+          ...row,
+          entryProgress:
+            event.countDuplicateEntries && row.participant
+              ? entryProgress(entryCount, claimedIds.size)
+              : undefined,
+        });
+        return [{
+          event,
+          match: summarize(match),
+          otherMatches: otherMatches.map(summarize),
+        }];
       })
       .map(({ event, match, otherMatches }) => ({
         _id: event._id,

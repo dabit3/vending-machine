@@ -115,10 +115,13 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
   const query = "ada@example.com";
   const alias = "ada+conf@example.com";
   await t.run(async (ctx) => {
+    await ctx.db.patch(ids.listed, { countDuplicateEntries: true });
+    await ctx.db.patch(ids.other, { countDuplicateEntries: true });
     await ctx.db.insert("emails", {
       eventId: ids.listed,
       email: alias,
       canonicalEmail: query,
+      entryCount: 2,
       blockedAt: 1,
     });
     await ctx.db.insert("codes", {
@@ -135,7 +138,12 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
   expect(byId.get(ids.listed)).toMatchObject({
     participant: true,
     blocked: false,
-    otherMatches: [{ matchedEmail: alias, blocked: true }],
+    entryProgress: { total: 1, claimed: 0, pending: 1 },
+    otherMatches: [{
+      matchedEmail: alias,
+      blocked: true,
+      entryProgress: { total: 2, claimed: 0, pending: 2 },
+    }],
   });
   expect(byId.get(ids.other)).toMatchObject({
     accessRequest: "pending",
@@ -144,6 +152,9 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
       { matchedEmail: alias, claimedCode: "CLAIM", participant: false },
     ],
   });
+  expect(byId.get(ids.other)?.entryProgress).toBeUndefined();
+  expect(byId.get(ids.other)?.otherMatches[0].entryProgress).toBeUndefined();
+  expect(byId.get(ids.claimed)?.entryProgress).toBeUndefined();
   const history = await admin.query(api.emails.searchAttendees, { query });
   expect(history.attendees.map((r) => r.email)).toEqual([query, alias]);
   expect(history.attendees[0].events.map((r) => r.id)).not.toContain(ids.other);
