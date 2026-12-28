@@ -1,12 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import type { entryProgress } from "@/lib/email-search";
 
+type EntryProgress = ReturnType<typeof entryProgress>;
+
 export interface AttendeeMatch {
   matchedEmail?: string;
   otherMatches?: AttendeeMatch[];
   participant: boolean;
   blocked?: boolean;
-  entryProgress?: ReturnType<typeof entryProgress>;
+  entryProgress?: EntryProgress;
   claimedCode?: string;
   claimedAt?: number;
   flagged: boolean;
@@ -30,22 +32,27 @@ export default function AttendeeMatchBadges({
   );
 }
 
+export function EntryProgressBadges({ progress }: { progress: EntryProgress }) {
+  return (
+    <>
+      <span>{progress.claimed} of {progress.total} claimed</span>
+      {progress.pending ? (
+        <Badge variant="outline">{progress.pending} pending</Badge>
+      ) : (
+        <Badge variant="secondary">Fully claimed</Badge>
+      )}
+    </>
+  );
+}
+
 function MatchBadges({ match }: { match: AttendeeMatch }) {
-  const progress = match.entryProgress;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       {match.matchedEmail ? (
         <span className="break-all font-mono">{match.matchedEmail}</span>
       ) : null}
-      {progress ? (
-        <>
-          <span>{progress.claimed} of {progress.total} claimed</span>
-          {progress.pending ? (
-            <Badge variant="outline">{progress.pending} pending</Badge>
-          ) : (
-            <Badge variant="secondary">Fully claimed</Badge>
-          )}
-        </>
+      {match.entryProgress ? (
+        <EntryProgressBadges progress={match.entryProgress} />
       ) : match.claimedCode ? (
         <span>
           Claimed <span className="font-mono">{match.claimedCode}</span>

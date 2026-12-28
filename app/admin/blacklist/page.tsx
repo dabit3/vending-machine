@@ -20,7 +20,9 @@ import {
 } from "@/components/ui/input-group";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
-import AttendeeMatchBadges from "@/components/AttendeeMatchBadges";
+import AttendeeMatchBadges, {
+  EntryProgressBadges,
+} from "@/components/AttendeeMatchBadges";
 import { cn } from "@/lib/utils";
 import { canonicalIdentityKey, isValidEmailAddress } from "@/lib/attendee-identity";
 import {
@@ -336,7 +338,7 @@ export default function BlacklistPage() {
                         {attendee.events.map((event) => (
                           <li
                             key={event.id}
-                            className="flex items-center justify-between gap-3 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
                           >
                             <span className="flex min-w-0 items-baseline gap-2">
                               <Link
@@ -354,12 +356,12 @@ export default function BlacklistPage() {
                                 </span>
                               ) : null}
                             </span>
-                            <span className="shrink-0 text-muted-foreground">
-                              {event.claimedAt !== null
-                                ? `Claimed ${formatClaimDate(event.claimedAt)}`
-                                : attendee.claimsTruncated
-                                  ? "Eligible, claim status unknown"
-                                  : "Eligible, not claimed"}
+                            <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+                              {event.entryProgress ? (
+                                <EntryProgressBadges progress={event.entryProgress} />
+                              ) : (
+                                formatClaimStatus(event.claimedAt, attendee.claimsTruncated)
+                              )}
                             </span>
                           </li>
                         ))}
@@ -368,7 +370,7 @@ export default function BlacklistPage() {
                       attendee.claimsTruncated ? (
                         <p className="mt-2 text-xs text-muted-dim">
                           History is too long to show in full; some events may
-                          be missing.
+                          be missing. Giveaway progress is unavailable.
                         </p>
                       ) : null}
                     </li>
@@ -436,10 +438,14 @@ function BlacklistedEventHistory({ email }: { email: string }) {
   );
 }
 
-function formatClaimDate(timestamp: number): string {
-  return new Date(timestamp).toLocaleDateString("en-US", {
+function formatClaimStatus(claimedAt: number | null, claimsTruncated: boolean): string {
+  if (claimedAt === null) {
+    return claimsTruncated ? "Eligible, claim status unknown" : "Eligible, not claimed";
+  }
+  const date = new Date(claimedAt).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
   });
+  return `Claimed ${date}`;
 }

@@ -792,7 +792,12 @@ export const searchAttendees = query({
     if (exact) emails.unshift(prefix);
     const hasMore = emails.length > ATTENDEE_SEARCH_LIMIT || found.hasMore;
 
-    type EventHistory = { eligible: boolean; claimedAt: number | null };
+    type EventHistory = {
+      eligible: boolean;
+      entryCount?: number;
+      claimCount: number;
+      claimedAt: number | null;
+    };
     const eventCache = new Map<Id<"events">, Doc<"events"> | null>();
     const attendees = [];
     for (const email of emails.slice(0, ATTENDEE_SEARCH_LIMIT)) {
@@ -800,7 +805,7 @@ export const searchAttendees = query({
       const historyFor = (eventId: Id<"events">) => {
         let history = byEvent.get(eventId);
         if (!history) {
-          history = { eligible: false, claimedAt: null };
+          history = { eligible: false, claimCount: 0, claimedAt: null };
           byEvent.set(eventId, history);
         }
         return history;
@@ -812,7 +817,9 @@ export const searchAttendees = query({
         .take(ATTENDEE_HISTORY_ROWS + 1);
       const eligibilityTruncated = eligibleRows.length > ATTENDEE_HISTORY_ROWS;
       for (const row of eligibleRows.slice(0, ATTENDEE_HISTORY_ROWS)) {
-        historyFor(row.eventId).eligible = true;
+        const history = historyFor(row.eventId);
+        history.eligible = true;
+        history.entryCount = row.entryCount;
       }
       const claimRows = await ctx.db
         .query("codes")
@@ -821,6 +828,7 @@ export const searchAttendees = query({
       const claimsTruncated = claimRows.length > ATTENDEE_HISTORY_ROWS;
       for (const code of claimRows.slice(0, ATTENDEE_HISTORY_ROWS)) {
         const history = historyFor(code.eventId);
+        history.claimCount++;
         const claimedAt = code.claimedAt ?? code._creationTime;
         if (history.claimedAt === null || claimedAt > history.claimedAt) {
           history.claimedAt = claimedAt;
@@ -837,6 +845,7 @@ export const searchAttendees = query({
         if (event) rows.push({ event, history });
       }
       rows.sort((a, b) => eventTimestamp(b.event) - eventTimestamp(a.event));
+      const completeHistory = !eligibilityTruncated && !claimsTruncated;
       attendees.push({
         email,
         eligibilityTruncated,
@@ -848,6 +857,10 @@ export const searchAttendees = query({
           eventEndDate: event.eventEndDate ?? null,
           eligible: history.eligible,
           claimedAt: history.claimedAt,
+          entryProgress:
+            completeHistory && event.countDuplicateEntries && history.eligible
+              ? entryProgress(history.entryCount, history.claimCount)
+              : undefined,
         })),
       });
     }
