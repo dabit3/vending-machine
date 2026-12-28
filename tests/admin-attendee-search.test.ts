@@ -125,6 +125,13 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
       blockedAt: 1,
     });
     await ctx.db.insert("codes", {
+      eventId: ids.listed,
+      code: "PRIZE",
+      claimedBy: alias,
+      claimedByCanonical: query,
+      claimedAt: 3,
+    });
+    await ctx.db.insert("codes", {
       eventId: ids.other,
       code: "CLAIM",
       claimedBy: alias,
@@ -142,7 +149,7 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
     otherMatches: [{
       matchedEmail: alias,
       blocked: true,
-      entryProgress: { total: 2, claimed: 0, pending: 2 },
+      entryProgress: { total: 2, claimed: 1, pending: 1 },
     }],
   });
   expect(byId.get(ids.other)).toMatchObject({
@@ -157,10 +164,16 @@ test("exact registrations, aliases and claim-only rows keep separate statuses an
   expect(byId.get(ids.claimed)?.entryProgress).toBeUndefined();
   const history = await admin.query(api.emails.searchAttendees, { query });
   expect(history.attendees.map((r) => r.email)).toEqual([query, alias]);
-  expect(history.attendees[0].events.map((r) => r.id)).not.toContain(ids.other);
-  expect(history.attendees[1].events).toContainEqual(
-    expect.objectContaining({ id: ids.other, eligible: false, claimedAt: 2 }),
+  const [exact, tagged] = history.attendees.map((r) =>
+    new Map(r.events.map((e) => [e.id, e])),
   );
+  expect(exact.get(ids.listed)?.entryProgress).toEqual({ total: 1, claimed: 0, pending: 1 });
+  expect(tagged.get(ids.listed)?.entryProgress).toEqual({ total: 2, claimed: 1, pending: 1 });
+  expect(exact.get(ids.claimed)?.claimedAt).toBe(1);
+  expect(exact.get(ids.claimed)?.entryProgress).toBeUndefined();
+  expect(exact.has(ids.other)).toBe(false);
+  expect(tagged.get(ids.other)).toMatchObject({ eligible: false, claimedAt: 2 });
+  expect(tagged.get(ids.other)?.entryProgress).toBeUndefined();
   const helper = t.withIdentity(eventAdminIdentity);
   const scoped = await helper.query(api.events.searchByAttendee, { query });
   expect(scoped?.results).toMatchObject([
