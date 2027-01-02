@@ -65,6 +65,8 @@ export function extractEmails(rows: string[][], keepDuplicates = false): string[
 
 const HANDLE_HEADER_RE =
   /^(?:x|twitter|(?:(?:x|twitter)[\s_-]*)?(?:handles?|usernames?))$/i;
+const PROFILE_HEADER_RE =
+  /^(?:(?:x|twitter)[\s_-]+(?:profile[\s_-]+)?|profile[\s_-]+)(?:urls?|links?)$/i;
 // Match the full candidate so "@bad-name" isn't shortened to "@bad".
 const HANDLE_TOKEN_RE =
   /(?<![\w.@/-])(?:(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/|@)[^\s,;"'()[\]{}<>]*/gi;
@@ -111,10 +113,13 @@ export function extractXHandles(
   const handles: string[] = [];
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
-  const columns = rows[first].flatMap((cell, i) =>
-    HANDLE_HEADER_RE.test(cell.trim()) ? [i] : []
-  );
-  for (let i = columns.length ? first + 1 : first; i < rows.length; i++) {
+  const header = rows[first].map((cell) => cell.trim());
+  const columns = header.flatMap((cell, i) => HANDLE_HEADER_RE.test(cell) ? [i] : []);
+  // A profile URL heading isn't permission to interpret bare names as handles.
+  const linkHeader = header.some((cell) => PROFILE_HEADER_RE.test(cell)) &&
+    !header.some((cell) => cell.match(HANDLE_TOKEN_RE));
+  const start = columns.length || linkHeader ? first + 1 : first;
+  for (let i = start; i < rows.length; i++) {
     if (!hasData(rows[i])) continue;
     const inRow = handlesInRow(rows[i], columns);
     if (!inRow.length) onInvalidRow?.(i + 1);

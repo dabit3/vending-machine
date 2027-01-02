@@ -22,11 +22,14 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   expect(await upload("Alice (@alice),https://x.com/Alice?s=20\n@alice")).toEqual(
     perEntry ? ["@alice", "@alice"] : ["@alice"]
   );
+  expect(await upload("Name,Profile URL\nBob,https://x.com/Bob")).toEqual(["@bob"]);
+  expect(await upload("@alice,Profile URL\n@bob,2")).toEqual(["@alice", "@bob"]);
 });
 
 test.each([
   ["\r\nName,Twitter\r\nAlice,alice\r\n\r\nBob,bad-name\r\n@carol,\r\nDan,N/A", [5, 6, 7]],
   ["tax,index,name\n100,1,Alice", [1, 2]],
+  ["Name,Profile URL\nBob,bobby", [2]],
   ["@alice @bob\n@bad-name\nhttps://x.com/more_than_15_chars", [1, 2, 3]],
   ["@alice\nhttps://other.example/@bob\nx.com/i/status/42\n@bob?typo", [2, 3, 4]],
   ["handle,twitter\nAlice,@alice\nBob,@carol", [3]],
