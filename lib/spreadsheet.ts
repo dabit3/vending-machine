@@ -67,9 +67,10 @@ const HANDLE_HEADER_RE =
   /^(?:x|twitter|(?:(?:x|twitter)[\s_-]*)?(?:handles?|usernames?))$/i;
 const PROFILE_HEADER_RE =
   /^(?:(?:x|twitter)[\s_-]+(?:profile[\s_-]+)?|profile[\s_-]+)(?:urls?|links?)$/i;
-// Match the full candidate so "@bad-name" isn't shortened to "@bad".
+// Keep the full candidate, including an empty profile path, for validation.
+// A standalone "@" in prose isn't a mention.
 const HANDLE_TOKEN_RE =
-  /(?<![\w.@/-])(?:(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/|@)[^\s,;()[\]{}<>]+/gi;
+  /(?<![\w.@/-])(?:(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com(?=[/?#\s,;)\]}>]|$)|@(?=\S))[^\s,;()[\]{}<>]*/gi;
 const PROFILE_RE =
   /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/[^/?#\s]+\/?(?:[?#]\S*)?$/i;
 
