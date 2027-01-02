@@ -32,6 +32,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   expect(await upload("Username,Twitter link\nelsewhere,x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("X handle,Username\n@Bob,elsewhere")).toEqual(["@bob"]);
   expect(await upload("Meetup @ Venue,X handle\nMadrid,@bob")).toEqual(["@bob"]);
+  expect(await upload("Profile URL (x.com),Referrer (@)\nx.com/Bob,@other")).toEqual(["@bob"]);
+  expect(await upload("X handle (@),Referrer (@)\nbob,@other")).toEqual(["@bob"]);
   expect(await upload("Username,Twitter Username\nelsewhere,bob")).toEqual(["@bob"]);
   expect(await upload("“@Alice”\n@Bob: first\n‘@Carol’")).toEqual(["@alice", "@bob", "@carol"]);
 });
@@ -41,6 +43,7 @@ test.each([
   ["tax,index,name\n100,1,Alice", [1, 2]],
   ["X,@alice\nY,@bob", [1]],
   ["handle,Referred by @host\nalice,@other", [1]],
+  ["X handle,Referrer (@host)\nalice,@other", [1]],
   ["Name,Profile URL\nBob,bobby", [2]],
   ["Username,Profile URL\nother,https://x.com/entrant", [2]],
   ["Profile URL,Handle\nx.com/Alice,@Bob", [2]],

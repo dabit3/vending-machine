@@ -84,8 +84,7 @@ type HandleColumn = { index: number; profile: boolean; explicit: boolean };
 
 function handleColumns(header: string[]) {
   const columns: HandleColumn[] = [];
-  for (const [index, raw] of header.entries()) {
-    const label = raw.trim();
+  for (const [index, label] of header.entries()) {
     const profile = PROFILE_HEADER_RE.test(label);
     if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
     columns.push({ index, profile, explicit: /^(?:x|twitter)/i.test(label) });
@@ -133,9 +132,14 @@ export function extractXHandles(
   const handles: string[] = [];
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
-  const columns = handleColumns(rows[first]);
+  // Formatting hints such as "Referrer (@)" aren't accounts. Keep actual
+  // mentions and profile paths visible to the mixed header/data check.
+  const header = rows[first].map((cell) =>
+    cell.replace(/\(\s*(?:@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?)\s*\)/gi, " ").trim()
+  );
+  const columns = handleColumns(header);
   // A row like "X,@alice" could be data. Never silently discard it as a header.
-  if (columns.length && rows[first].some((cell) => cell.match(HANDLE_TOKEN_RE))) {
+  if (columns.length && header.some((cell) => cell.match(HANDLE_TOKEN_RE))) {
     onInvalidRow?.(first + 1);
   }
   const start = columns.length ? first + 1 : first;
