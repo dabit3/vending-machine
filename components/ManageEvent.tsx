@@ -70,7 +70,7 @@ import {
 } from "@/lib/attendee-identity";
 import { DynamicEventWarning } from "@/components/DynamicEventWarning";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { fileToItems, type ImportKind } from "@/lib/spreadsheet";
+import { fileToItems, InvalidHandleRows, type ImportKind } from "@/lib/spreadsheet";
 import BulkAdminAdd from "@/components/BulkAdminAdd";
 import BulkApproveFlagged from "@/components/BulkApproveFlagged";
 import {
@@ -95,7 +95,7 @@ type CodeBlockSummary = NonNullable<
   FunctionReturnType<typeof api.codes.summary>
 >["blocks"][number];
 import { cn } from "@/lib/utils";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -231,6 +231,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
   const [newBlockValue, setNewBlockValue] = useState("");
   const [firstBlockName, setFirstBlockName] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
+  const [handleError, setHandleError] = useState<InvalidHandleRows | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
   const [redemptionSyncBusy, setRedemptionSyncBusy] = useState(false);
   const [exportingEmails, setExportingEmails] = useState(false);
@@ -826,6 +827,7 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
     setBusy: (busy: boolean) => void
   ) {
     setBusy(true);
+    if (kind === "handles") setHandleError(null);
     const toastId = toast.loading(`Reading ${file.name}...`);
     const keepDuplicates = perEntry && kind !== "codes";
     let sent = 0;
@@ -875,7 +877,12 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
           description,
         });
       }
-    } catch {
+    } catch (err) {
+      if (err instanceof InvalidHandleRows) {
+        toast.dismiss(toastId);
+        setHandleError(err);
+        return;
+      }
       toast.error(`Could not import ${file.name}`, {
         id: toastId,
         description: keepDuplicates && sent
@@ -1299,6 +1306,37 @@ export default function ManageEvent({ id }: { id: Id<"events"> }) {
                 </AlertDialog>
               ) : null}
             </CardAction>
+            {byHandle && !isSelfEnrolling && handleError && (
+              <Alert className="col-span-full mt-2">
+                <AlertTriangle aria-hidden />
+                <AlertTitle className="wrap-anywhere">
+                  No entries added from {handleError.fileName}
+                </AlertTitle>
+                <AlertDescription>
+                  Fix missing, invalid or conflicting X handles:
+                  <ul className="my-1 max-h-32 overflow-y-auto tabular-nums">
+                    {handleError.sheets.map(({ sheet, rows }) => (
+                      <li key={sheet ?? "csv"}>
+                        {sheet && `${sheet}: `}
+                        {rows.length === 1 ? "Row" : "Rows"} {rows.join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                  Use one @handle or X profile link per cell. For bare usernames,
+                  label one column “X handle”. Then upload the corrected file.
+                </AlertDescription>
+                <AlertAction>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label="Dismiss upload warning"
+                    onClick={() => setHandleError(null)}
+                  >
+                    <X />
+                  </Button>
+                </AlertAction>
+              </Alert>
+            )}
           </CardHeader>
           {/* Scroll the body rather than clip it when the sibling codes card is
               shorter than the form, the waiting section and the list minimum. */}

@@ -2,8 +2,12 @@ import { normalizeXHandle } from "@/lib/attendee-identity";
 
 export type ImportKind = "emails" | "handles" | "codes";
 
+function hasData(row: string[]) {
+  return row.some((cell) => cell.trim() !== "");
+}
+
 // Minimal RFC 4180-style CSV parser (quoted fields, escaped quotes, CRLF).
-export function parseCsv(text: string): string[][] {
+export function parseCsv(text: string, keepBlankRows = false): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -32,7 +36,7 @@ export function parseCsv(text: string): string[][] {
   }
   row.push(field);
   rows.push(row);
-  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
+  return keepBlankRows ? rows : rows.filter(hasData);
 }
 
 // Wrapping punctuation ("(a@b.c)", "[a@b.c]", "<a@b.c>") is not part of the
@@ -61,34 +65,116 @@ export function extractEmails(rows: string[][], keepDuplicates = false): string[
 
 const HANDLE_HEADER_RE =
   /^(?:x|twitter|(?:(?:x|twitter)[\s_-]*)?(?:handles?|usernames?))$/i;
+const PROFILE_HEADER_RE =
+  /^(?:(?:x|twitter)[\s_-]+(?:profile[\s_-]+)?|profile[\s_-]+)(?:urls?|links?)$/i;
+// Keep the full candidate, including an empty profile path, for validation.
+// A standalone "@" in prose isn't a mention.
 const HANDLE_TOKEN_RE =
-  /(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/@?[a-z0-9_]{1,15}(?!\w)|(?<![\w.])@[a-z0-9_]{1,15}(?!\w)/i;
+  /(?<![\w.@/-])(?:(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com(?=[/?#\s,;)\]}>]|$)|@(?=\S))[^\s,;()[\]{}<>]*/gi;
+const PROFILE_RE =
+  /^(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/[^/?#\s]+\/?(?:[?#]\S*)?$/i;
 
-// X handles: use a column headed exactly "handle"/"username"/"x"/"twitter"
-// (optionally "x handle", "twitter username", ...) when there is one; its
-// cells may omit the "@". Otherwise scan every cell for an "@handle" or
-// x.com/twitter.com profile URL.
-export function extractXHandles(rows: string[][], keepDuplicates = false): string[] {
+function spreadsheetHandle(value: string) {
+  // normalizeXHandle strips paths and queries. Don't turn "N/A" into "@n".
+  if (/[/?#]/.test(value) && !PROFILE_RE.test(value.trim())) return null;
+  return normalizeXHandle(value);
+}
+
+type HandleColumn = { index: number; profile: boolean; explicit: boolean };
+
+function headerLabel(cell: string) {
+  const text = cell.replace(/\(\s*@\s*\)/g, " ").trim() || cell.trim();
+  const label = text.replace(/\(\s*(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?\s*\)/gi, " ").trim();
+  if (label === text) return text;
+  // Only a recognized column label can turn an empty profile into a hint.
+  if (!HANDLE_HEADER_RE.test(label) && !PROFILE_HEADER_RE.test(label)) return text;
+  return /^(?:x|twitter)/i.test(label) ? label : `X ${label}`;
+}
+
+function handleColumns(header: string[]) {
+  const columns: HandleColumn[] = [];
+  for (const [index, label] of header.entries()) {
+    const profile = PROFILE_HEADER_RE.test(label);
+    if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
+    columns.push({ index, profile, explicit: /^(?:x|twitter)/i.test(label) });
+  }
+  // A generic Username may belong to another service when X is named explicitly.
+  const explicit = columns.filter((column) => column.explicit);
+  return explicit.length ? explicit : columns;
+}
+
+function profileText(value: string) {
+  const wrappers = ["()", "[]", "<>", "{}", '""', "''", "“”", "‘’"];
+  while (value.length >= 2 && wrappers.includes(value[0] + value.at(-1))) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
+function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
+  if (columns.length) {
+    let declared: string | undefined;
+    for (const { index, profile, explicit } of columns) {
+      const cell = row[index]?.trim();
+      if (!cell) continue;
+      const value = profile ? profileText(cell) : cell;
+      // A mention in another site's query string doesn't make it an X profile.
+      if (profile && !explicit && value.search(HANDLE_TOKEN_RE) !== 0) continue;
+      if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
+      const handle = spreadsheetHandle(value);
+      if (!handle || (declared && declared !== handle)) return [];
+      declared = handle;
+    }
+    return declared ? [declared] : [];
+  }
+  const inRow = new Set<string>();
+  for (const cell of row) {
+    let found: string | undefined;
+    for (const [token] of cell.matchAll(HANDLE_TOKEN_RE)) {
+      const handle = spreadsheetHandle(token.replace(/[.!?:"'“”‘’]+$/, ""));
+      if (!handle || (found && found !== handle)) return [];
+      found = handle;
+    }
+    if (found) inRow.add(found);
+  }
+  return [...inRow];
+}
+
+// Only a declared handle column allows bare usernames. In profile columns
+// and headerless files, look for explicit mentions or profile links.
+export function extractXHandles(
+  rows: string[][],
+  keepDuplicates = false,
+  onInvalidRow?: (row: number) => void
+): string[] {
   const handles: string[] = [];
-  const headerIndex =
-    rows[0]?.findIndex((cell) => HANDLE_HEADER_RE.test(cell.trim())) ?? -1;
-  if (headerIndex !== -1) {
-    for (const row of rows.slice(1)) {
-      const handle = normalizeXHandle(row[headerIndex] ?? "");
-      if (handle) handles.push(handle);
-    }
-  } else {
-    for (const row of rows) {
-      const inRow = new Set<string>();
-      for (const cell of row) {
-        const match = cell.match(HANDLE_TOKEN_RE);
-        const handle = match && normalizeXHandle(match[0]);
-        if (handle) inRow.add(handle);
-      }
-      for (const handle of inRow) handles.push(handle);
-    }
+  const first = rows.findIndex(hasData);
+  if (first === -1) return [];
+  const header = rows[first].map(headerLabel);
+  const columns = handleColumns(header);
+  // A row like "X,@alice" could be data. Never silently discard it as a header.
+  if (columns.length && header.some((cell) => cell.match(HANDLE_TOKEN_RE))) {
+    onInvalidRow?.(first + 1);
+  }
+  const start = columns.length ? first + 1 : first;
+  for (let i = start; i < rows.length; i++) {
+    if (!hasData(rows[i])) continue;
+    const inRow = handlesInRow(rows[i], columns);
+    if (!inRow.length) onInvalidRow?.(i + 1);
+    for (const handle of inRow) handles.push(handle);
   }
   return keepDuplicates ? handles : [...new Set(handles)];
+}
+
+type SheetIssues = { sheet?: string; rows: number[] };
+
+export class InvalidHandleRows extends Error {
+  constructor(
+    readonly fileName: string,
+    readonly sheets: SheetIssues[]
+  ) {
+    super("Missing, invalid or ambiguous X handles");
+  }
 }
 
 // Prefer a column whose header is named like "code"; otherwise use the first
@@ -122,7 +208,7 @@ function isXlsx(file: File): boolean {
 
 type SheetCell = string | number | boolean | Date | null;
 
-function toStringRows(data: SheetCell[][]): string[][] {
+function toStringRows(data: SheetCell[][], keepBlankRows = false): string[][] {
   return data
     .map((row) =>
       row.map((cell) => {
@@ -133,7 +219,7 @@ function toStringRows(data: SheetCell[][]): string[][] {
         return String(cell).trim();
       })
     )
-    .filter((row) => row.some((cell) => cell !== ""));
+    .filter((row) => keepBlankRows || hasData(row));
 }
 
 // Parse an uploaded CSV/TXT/XLSX file into emails, X handles or codes. For
@@ -144,22 +230,32 @@ export async function fileToItems(
   kind: ImportKind,
   keepDuplicates = false
 ): Promise<string[]> {
-  const extractAttendees = kind === "handles" ? extractXHandles : extractEmails;
+  const issues: SheetIssues[] = [];
+  function extractAttendees(rows: string[][], sheet?: string) {
+    if (kind === "emails") return extractEmails(rows, true);
+    const invalid: number[] = [];
+    const handles = extractXHandles(rows, true, (row) => invalid.push(row));
+    if (invalid.length) issues.push({ sheet, rows: invalid });
+    return handles;
+  }
+  let attendees: string[];
   if (!isXlsx(file)) {
-    const rows = parseCsv(await file.text());
-    return kind === "codes" ? extractCodes(rows) : extractAttendees(rows, keepDuplicates);
-  }
-  const { default: readXlsxFile } = await import("read-excel-file/browser");
-  const sheets = await readXlsxFile(file);
-  if (kind !== "codes") {
-    // Each worksheet has its own header row, so extract per sheet.
-    const attendees = sheets.flatMap((sheet) =>
-      extractAttendees(toStringRows(sheet.data as SheetCell[][]), true)
+    const rows = parseCsv(await file.text(), kind === "handles");
+    if (kind === "codes") return extractCodes(rows);
+    attendees = extractAttendees(rows);
+  } else {
+    const { default: readXlsxFile } = await import("read-excel-file/browser");
+    const sheets = await readXlsxFile(file);
+    if (kind === "codes") {
+      const codeSheet = sheets.find((sheet) => /codes?/i.test(sheet.sheet)) ?? sheets[0];
+      return codeSheet ? extractCodes(toStringRows(codeSheet.data as SheetCell[][])) : [];
+    }
+    attendees = sheets.flatMap(({ sheet, data }) =>
+      extractAttendees(toStringRows(data as SheetCell[][], kind === "handles"), sheet)
     );
-    return keepDuplicates ? attendees : [...new Set(attendees)];
   }
-  const codeSheet =
-    sheets.find((sheet) => /codes?/i.test(sheet.sheet)) ?? sheets[0];
-  if (!codeSheet) return [];
-  return extractCodes(toStringRows(codeSheet.data as SheetCell[][]));
+  // Reject the entire file before the first chunk. Retrying a partial import
+  // would award extra entries in per-entry mode.
+  if (issues.length) throw new InvalidHandleRows(file.name, issues);
+  return keepDuplicates ? attendees : [...new Set(attendees)];
 }
