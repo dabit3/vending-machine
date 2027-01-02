@@ -63,8 +63,8 @@ export function extractEmails(rows: string[][], keepDuplicates = false): string[
   return keepDuplicates ? emails : [...new Set(emails)];
 }
 
-const X_HEADER_RE = /^(?:x|twitter)(?:[\s_-]*(?:handles?|usernames?))?$/i;
-const HANDLE_HEADER_RE = /^(?:handles?|usernames?)$/i;
+const HANDLE_HEADER_RE =
+  /^(?:x|twitter|(?:(?:x|twitter)[\s_-]*)?(?:handles?|usernames?))$/i;
 const PROFILE_HEADER_RE =
   /^(?:(?:x|twitter)[\s_-]+(?:profile[\s_-]+)?|profile[\s_-]+)(?:urls?|links?)$/i;
 // Match the full candidate so "@bad-name" isn't shortened to "@bad".
@@ -79,14 +79,35 @@ function spreadsheetHandle(value: string) {
   return normalizeXHandle(value);
 }
 
-function handlesInRow(row: string[], columns: number[]): string[] {
+type HandleColumn = { index: number; profile: boolean };
+
+function handleColumns(header: string[]) {
+  const explicit: HandleColumn[] = [];
+  const generic: HandleColumn[] = [];
+  const hasMention = header.some((cell) => cell.match(HANDLE_TOKEN_RE));
+  for (const [index, raw] of header.entries()) {
+    const label = raw.trim();
+    const profile = PROFILE_HEADER_RE.test(label);
+    if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
+    if (/^(?:x|twitter)/i.test(label)) explicit.push({ index, profile });
+    else if (!hasMention) generic.push({ index, profile });
+  }
+  // An unqualified Username may refer to a different service.
+  return explicit.length ? explicit : generic;
+}
+
+function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
   if (columns.length) {
-    const handle = spreadsheetHandle(row[columns[0]] ?? "");
-    if (!handle) return [];
-    for (const column of columns.slice(1)) {
-      if (row[column]?.trim() && spreadsheetHandle(row[column]) !== handle) return [];
+    let declared: string | undefined;
+    for (const { index, profile } of columns) {
+      const value = row[index]?.trim() ?? "";
+      if (!value && declared) continue;
+      if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
+      const handle = spreadsheetHandle(value);
+      if (!handle || (declared && declared !== handle)) return [];
+      declared = handle;
     }
-    return [handle];
+    return declared ? [declared] : [];
   }
   const inRow = new Set<string>();
   for (const cell of row) {
@@ -113,14 +134,8 @@ export function extractXHandles(
   const handles: string[] = [];
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
-  const header = rows[first].map((cell) => cell.trim());
-  // A generic Username may belong to another service when X is named explicitly.
-  const heading = header.some((cell) => X_HEADER_RE.test(cell)) ? X_HEADER_RE : HANDLE_HEADER_RE;
-  const columns = header.flatMap((cell, i) => heading.test(cell) ? [i] : []);
-  // A profile URL heading isn't permission to interpret bare names as handles.
-  const linkHeader = header.some((cell) => PROFILE_HEADER_RE.test(cell)) &&
-    !header.some((cell) => cell.match(HANDLE_TOKEN_RE));
-  const start = columns.length || linkHeader ? first + 1 : first;
+  const columns = handleColumns(rows[first]);
+  const start = columns.length ? first + 1 : first;
   for (let i = start; i < rows.length; i++) {
     if (!hasData(rows[i])) continue;
     const inRow = handlesInRow(rows[i], columns);
