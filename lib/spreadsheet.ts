@@ -79,32 +79,29 @@ function spreadsheetHandle(value: string) {
   return normalizeXHandle(value);
 }
 
-type HandleColumn = { index: number; profile: boolean };
+type HandleColumn = { index: number; profile: boolean; explicit: boolean };
 
 function handleColumns(header: string[]) {
-  const explicit: HandleColumn[] = [];
-  const handles: HandleColumn[] = [];
-  const profiles: HandleColumn[] = [];
+  const columns: HandleColumn[] = [];
   for (const [index, raw] of header.entries()) {
     const label = raw.trim();
     const profile = PROFILE_HEADER_RE.test(label);
     if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
-    if (/^(?:x|twitter)/i.test(label)) explicit.push({ index, profile });
-    else if (profile) profiles.push({ index, profile });
-    else handles.push({ index, profile });
+    columns.push({ index, profile, explicit: /^(?:x|twitter)/i.test(label) });
   }
-  // Prefer X-specific fields. A generic Profile URL is only a fallback
-  // when there is no handle column; it may link to another service.
-  if (explicit.length) return explicit;
-  return handles.length ? handles : profiles;
+  // A generic Username may belong to another service when X is named explicitly.
+  const explicit = columns.filter((column) => column.explicit);
+  return explicit.length ? explicit : columns;
 }
 
 function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
   if (columns.length) {
     let declared: string | undefined;
-    for (const { index, profile } of columns) {
+    for (const { index, profile, explicit } of columns) {
       const value = row[index]?.trim() ?? "";
       if (!value) continue;
+      // A generic Profile URL can link elsewhere, but an X link must agree.
+      if (profile && !explicit && !value.match(HANDLE_TOKEN_RE)) continue;
       if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
       const handle = spreadsheetHandle(value);
       if (!handle || (declared && declared !== handle)) return [];
