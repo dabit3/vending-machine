@@ -82,6 +82,17 @@ function spreadsheetHandle(value: string) {
 
 type HandleColumn = { index: number; profile: boolean; explicit: boolean };
 
+function headerLabel(cell: string) {
+  const text = cell.trim();
+  const hint = text.match(/^([^()]+)\(\s*(@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?)\s*\)$/i);
+  if (!hint) return text;
+  const label = hint[1].trim();
+  if (hint[2] === "@") return label;
+  // Only a recognized column label can turn an empty profile into a hint.
+  if (!HANDLE_HEADER_RE.test(label) && !PROFILE_HEADER_RE.test(label)) return text;
+  return /^(?:x|twitter)/i.test(label) ? label : `X ${label}`;
+}
+
 function handleColumns(header: string[]) {
   const columns: HandleColumn[] = [];
   for (const [index, label] of header.entries()) {
@@ -141,11 +152,7 @@ export function extractXHandles(
   const handles: string[] = [];
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
-  // Formatting hints such as "Referrer (@)" aren't accounts. Keep actual
-  // mentions and profile paths visible to the mixed header/data check.
-  const header = rows[first].map((cell) =>
-    cell.replace(/\(\s*(?:@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?)\s*\)/gi, " ").trim()
-  );
+  const header = rows[first].map(headerLabel);
   const columns = handleColumns(header);
   // A row like "X,@alice" could be data. Never silently discard it as a header.
   if (columns.length && header.some((cell) => cell.match(HANDLE_TOKEN_RE))) {
