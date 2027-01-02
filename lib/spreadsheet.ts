@@ -63,8 +63,8 @@ export function extractEmails(rows: string[][], keepDuplicates = false): string[
   return keepDuplicates ? emails : [...new Set(emails)];
 }
 
-const HANDLE_HEADER_RE =
-  /^(?:x|twitter|(?:(?:x|twitter)[\s_-]*)?(?:handles?|usernames?))$/i;
+const X_HEADER_RE = /^(?:x|twitter)(?:[\s_-]*(?:handles?|usernames?))?$/i;
+const HANDLE_HEADER_RE = /^(?:handles?|usernames?)$/i;
 const PROFILE_HEADER_RE =
   /^(?:(?:x|twitter)[\s_-]+(?:profile[\s_-]+)?|profile[\s_-]+)(?:urls?|links?)$/i;
 // Match the full candidate so "@bad-name" isn't shortened to "@bad".
@@ -114,7 +114,9 @@ export function extractXHandles(
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
   const header = rows[first].map((cell) => cell.trim());
-  const columns = header.flatMap((cell, i) => HANDLE_HEADER_RE.test(cell) ? [i] : []);
+  // A generic Username may belong to another service when X is named explicitly.
+  const heading = header.some((cell) => X_HEADER_RE.test(cell)) ? X_HEADER_RE : HANDLE_HEADER_RE;
+  const columns = header.flatMap((cell, i) => heading.test(cell) ? [i] : []);
   // A profile URL heading isn't permission to interpret bare names as handles.
   const linkHeader = header.some((cell) => PROFILE_HEADER_RE.test(cell)) &&
     !header.some((cell) => cell.match(HANDLE_TOKEN_RE));

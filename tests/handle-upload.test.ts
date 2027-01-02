@@ -24,6 +24,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   );
   expect(await upload("Name,Profile URL\nBob,https://x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("@alice,Profile URL\n@bob,2")).toEqual(["@alice", "@bob"]);
+  expect(await upload("X handle,Username\n@Bob,elsewhere")).toEqual(["@bob"]);
+  expect(await upload("Username,Twitter Username\nelsewhere,bob")).toEqual(["@bob"]);
 });
 
 test.each([
@@ -32,7 +34,8 @@ test.each([
   ["Name,Profile URL\nBob,bobby", [2]],
   ["@alice @bob\n@bad-name\nhttps://x.com/more_than_15_chars", [1, 2, 3]],
   ["@alice\nhttps://other.example/@bob\nx.com/i/status/42\n@bob?typo", [2, 3, 4]],
-  ["handle,twitter\nAlice,@alice\nBob,@carol", [3]],
+  ["X handle,twitter\nAlice,@alice\nBob,@carol", [3]],
+  ["Username,X handle\nelsewhere,\nhello,bad-name", [2, 3]],
   ['Name,handle\n"Alice,\nA.",alice\nBob,bad-name', [3]],
   ["@alice\n".repeat(UPLOAD_CHUNK_SIZE) + "bobby", [UPLOAD_CHUNK_SIZE + 1]],
 ] as const)("rejects the whole file and reports original row numbers (case %#)", async (text, rows) => {
