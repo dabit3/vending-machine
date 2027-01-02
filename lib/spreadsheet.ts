@@ -84,13 +84,12 @@ type HandleColumn = { index: number; profile: boolean };
 function handleColumns(header: string[]) {
   const explicit: HandleColumn[] = [];
   const generic: HandleColumn[] = [];
-  const hasMention = header.some((cell) => cell.match(HANDLE_TOKEN_RE));
   for (const [index, raw] of header.entries()) {
     const label = raw.trim();
     const profile = PROFILE_HEADER_RE.test(label);
     if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
     if (/^(?:x|twitter)/i.test(label)) explicit.push({ index, profile });
-    else if (!hasMention) generic.push({ index, profile });
+    else generic.push({ index, profile });
   }
   // An unqualified Username may refer to a different service.
   return explicit.length ? explicit : generic;
@@ -122,10 +121,8 @@ function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
   return [...inRow];
 }
 
-// X handles: use a column headed exactly "handle"/"username"/"x"/"twitter"
-// (optionally "x handle", "twitter username", ...) when there is one; its
-// cells may omit the "@". Otherwise scan every cell for an "@handle" or
-// x.com/twitter.com profile URL.
+// Only a declared handle column allows bare usernames. In profile columns
+// and headerless files, look for explicit mentions or profile links.
 export function extractXHandles(
   rows: string[][],
   keepDuplicates = false,
@@ -135,6 +132,10 @@ export function extractXHandles(
   const first = rows.findIndex(hasData);
   if (first === -1) return [];
   const columns = handleColumns(rows[first]);
+  // A row like "X,@alice" could be data. Never silently discard it as a header.
+  if (columns.length && rows[first].some((cell) => cell.match(HANDLE_TOKEN_RE))) {
+    onInvalidRow?.(first + 1);
+  }
   const start = columns.length ? first + 1 : first;
   for (let i = start; i < rows.length; i++) {
     if (!hasData(rows[i])) continue;
