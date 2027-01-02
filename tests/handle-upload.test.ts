@@ -1,0 +1,49 @@
+import { expect, test, vi } from "vitest";
+import { fileToItems, InvalidHandleRows } from "../lib/spreadsheet";
+import { UPLOAD_CHUNK_SIZE } from "../lib/upload-limits";
+
+vi.mock("read-excel-file/browser", () => ({
+  default: async () => [
+    { sheet: "Early", data: [["X"], ["alice"], ["bad-name"]] },
+    { sheet: "Late", data: [[null], ["@carol"], [null], ["bobby"]] },
+  ],
+}));
+
+test.each([false, true])("check every row before adding entries (per entry: %s)", async (perEntry) => {
+  const upload = (text: string) => fileToItems(new File([text], "list.csv"), "handles", perEntry);
+  const mixed = upload("@alice\nbobby\n@carol");
+  await expect(mixed).rejects.toBeInstanceOf(InvalidHandleRows);
+  await expect(mixed).rejects.toMatchObject({ fileName: "list.csv", sheets: [{ rows: [2] }] });
+
+  const corrected = await upload("X handle\n@alice\nbobby\n@carol\nx.com/Alice");
+  expect(corrected).toEqual(perEntry
+    ? ["@alice", "@bobby", "@carol", "@alice"]
+    : ["@alice", "@bobby", "@carol"]);
+  expect(await upload("Alice (@alice),https://x.com/Alice?s=20\n@alice")).toEqual(
+    perEntry ? ["@alice", "@alice"] : ["@alice"]
+  );
+});
+
+test.each([
+  ["\r\nName,Twitter\r\nAlice,alice\r\n\r\nBob,bad-name\r\n@carol,\r\nDan,N/A", [5, 6, 7]],
+  ["tax,index,name\n100,1,Alice", [1, 2]],
+  ["@alice @bob\n@bad-name\nhttps://x.com/more_than_15_chars", [1, 2, 3]],
+  ["@alice\nhttps://other.example/@bob\nx.com/i/status/42\n@bob?typo", [2, 3, 4]],
+  ["handle,twitter\nAlice,@alice\nBob,@carol", [3]],
+  ['Name,handle\n"Alice,\nA.",alice\nBob,bad-name', [3]],
+  ["@alice\n".repeat(UPLOAD_CHUNK_SIZE) + "bobby", [UPLOAD_CHUNK_SIZE + 1]],
+] as const)("rejects the whole file and reports original row numbers (case %#)", async (text, rows) => {
+  const file = new File([text], "list.txt");
+  await expect(fileToItems(file, "handles", true)).rejects.toMatchObject({ sheets: [{ rows }] });
+});
+
+test("ignores a header and completely blank rows", async () => {
+  const file = new File(["\nX handle\n  \n,\n"], "empty.csv");
+  expect(await fileToItems(file, "handles")).toEqual([]);
+});
+
+test("reports all affected sheets, ignoring blank rows without renumbering", async () => {
+  await expect(fileToItems(new File([], "list.xlsx"), "handles")).rejects.toMatchObject({
+    sheets: [{ sheet: "Early", rows: [3] }, { sheet: "Late", rows: [4] }],
+  });
+});
