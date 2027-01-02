@@ -37,6 +37,7 @@ test.each([
   ["Name,Profile URL\nBob,bobby", [2]],
   ["X Profile URL,Referrer\n,@other\nbobby,@other", [2, 3]],
   ["@alice @bob\n@bad-name\nhttps://x.com/more_than_15_chars", [1, 2, 3]],
+  ["@alice\n@D’Angelo\n@D'Angelo", [2, 3]],
   ["@alice\nhttps://other.example/@bob\nx.com/i/status/42\n@bob?typo", [2, 3, 4]],
   ["X handle,twitter\nAlice,@alice\nBob,@carol", [3]],
   ["Username,X handle\nelsewhere,\nhello,bad-name", [2, 3]],
