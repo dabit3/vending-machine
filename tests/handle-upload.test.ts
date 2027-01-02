@@ -24,6 +24,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   );
   expect(await upload("Name,Profile URL\nBob,https://x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,Referrer\nx.com/Bob,@other")).toEqual(["@bob"]);
+  expect(await upload("X Profile URL,X handle\n,@alice\nx.com/Bob,")).toEqual(["@alice", "@bob"]);
+  expect(await upload("X handle,X Profile URL\n@alice,\n,x.com/Bob")).toEqual(["@alice", "@bob"]);
   expect(await upload("Username,Twitter link\nelsewhere,x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("X handle,Username\n@Bob,elsewhere")).toEqual(["@bob"]);
   expect(await upload("Username,Twitter Username\nelsewhere,bob")).toEqual(["@bob"]);
@@ -41,6 +43,7 @@ test.each([
   ["@alice\n@D’Angelo\n@D'Angelo", [2, 3]],
   ["@alice\nhttps://other.example/@bob\nx.com/i/status/42\n@bob?typo", [2, 3, 4]],
   ["X handle,twitter\nAlice,@alice\nBob,@carol", [3]],
+  ["Name,X handle,X Profile URL\nBob,,\nAlice,@alice,x.com/Bob", [2, 3]],
   ["Username,X handle\nelsewhere,\nhello,bad-name", [2, 3]],
   ['Name,handle\n"Alice,\nA.",alice\nBob,bad-name', [3]],
   ["@alice\n".repeat(UPLOAD_CHUNK_SIZE) + "bobby", [UPLOAD_CHUNK_SIZE + 1]],

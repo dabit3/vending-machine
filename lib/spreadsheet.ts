@@ -100,7 +100,7 @@ function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
     let declared: string | undefined;
     for (const { index, profile } of columns) {
       const value = row[index]?.trim() ?? "";
-      if (!value && declared) continue;
+      if (!value) continue;
       if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
       const handle = spreadsheetHandle(value);
       if (!handle || (declared && declared !== handle)) return [];
