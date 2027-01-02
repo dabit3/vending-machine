@@ -28,6 +28,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   expect(await upload("Username,Profile URL\nbob,https://example.org/profile?user=@alice"))
     .toEqual(["@bob"]);
   expect(await upload("Username,Profile URL\nbob,x.com/Bob")).toEqual(["@bob"]);
+  expect(await upload("Username,Profile URL\nbob,(https://x.com/Bob)")).toEqual(["@bob"]);
+  expect(await upload("Profile URL\n<https://x.com/Bob>")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,Referrer\nx.com/Bob,@other")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,X handle\n,@alice\nx.com/Bob,")).toEqual(["@alice", "@bob"]);
   expect(await upload("X handle,X Profile URL\n@alice,\n,x.com/Bob")).toEqual(["@alice", "@bob"]);
@@ -49,6 +51,7 @@ test.each([
   ["Name,Profile URL\nBob,bobby", [2]],
   ["Profile URL\nhttps://example.org/profile?user=@alice", [2]],
   ["Username,Profile URL\nother,https://x.com/entrant", [2]],
+  ["Username,Profile URL\nbob,(https://x.com/Alice)\ncarol,‘x.com/Dan’", [2, 3]],
   ["Profile URL,Handle\nx.com/Alice,@Bob", [2]],
   ["X Profile URL,Referrer\n,@other\nbobby,@other", [2, 3]],
   ["@alice @bob\n@bad-name\nhttps://x.com/more_than_15_chars", [1, 2, 3]],

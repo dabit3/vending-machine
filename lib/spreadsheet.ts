@@ -94,12 +94,21 @@ function handleColumns(header: string[]) {
   return explicit.length ? explicit : columns;
 }
 
+function profileText(value: string) {
+  const wrappers = ["()", "[]", "<>", "{}", '""', "''", "“”", "‘’"];
+  while (value.length >= 2 && wrappers.includes(value[0] + value.at(-1))) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
+}
+
 function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
   if (columns.length) {
     let declared: string | undefined;
     for (const { index, profile, explicit } of columns) {
-      const value = row[index]?.trim() ?? "";
-      if (!value) continue;
+      const cell = row[index]?.trim();
+      if (!cell) continue;
+      const value = profile ? profileText(cell) : cell;
       // A mention in another site's query string doesn't make it an X profile.
       if (profile && !explicit && value.search(HANDLE_TOKEN_RE) !== 0) continue;
       if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
