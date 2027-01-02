@@ -23,6 +23,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
     perEntry ? ["@alice", "@alice"] : ["@alice"]
   );
   expect(await upload("Name,Profile URL\nBob,https://x.com/Bob")).toEqual(["@bob"]);
+  expect(await upload("Handle,Profile URL\n@bob,https://linkedin.com/in/bob")).toEqual(["@bob"]);
+  expect(await upload("Profile URL,Username\nhttps://example.com/bob,bob")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,Referrer\nx.com/Bob,@other")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,X handle\n,@alice\nx.com/Bob,")).toEqual(["@alice", "@bob"]);
   expect(await upload("X handle,X Profile URL\n@alice,\n,x.com/Bob")).toEqual(["@alice", "@bob"]);

@@ -83,16 +83,20 @@ type HandleColumn = { index: number; profile: boolean };
 
 function handleColumns(header: string[]) {
   const explicit: HandleColumn[] = [];
-  const generic: HandleColumn[] = [];
+  const handles: HandleColumn[] = [];
+  const profiles: HandleColumn[] = [];
   for (const [index, raw] of header.entries()) {
     const label = raw.trim();
     const profile = PROFILE_HEADER_RE.test(label);
     if (!profile && !HANDLE_HEADER_RE.test(label)) continue;
     if (/^(?:x|twitter)/i.test(label)) explicit.push({ index, profile });
-    else generic.push({ index, profile });
+    else if (profile) profiles.push({ index, profile });
+    else handles.push({ index, profile });
   }
-  // An unqualified Username may refer to a different service.
-  return explicit.length ? explicit : generic;
+  // Prefer X-specific fields. A generic Profile URL is only a fallback
+  // when there is no handle column; it may link to another service.
+  if (explicit.length) return explicit;
+  return handles.length ? handles : profiles;
 }
 
 function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
