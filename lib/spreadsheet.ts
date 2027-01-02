@@ -83,11 +83,9 @@ function spreadsheetHandle(value: string) {
 type HandleColumn = { index: number; profile: boolean; explicit: boolean };
 
 function headerLabel(cell: string) {
-  const text = cell.trim();
-  const hint = text.match(/^([^()]+)\(\s*(@|(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?)\s*\)$/i);
-  if (!hint) return text;
-  const label = hint[1].trim();
-  if (hint[2] === "@") return label;
+  const text = cell.replace(/\(\s*@\s*\)/g, " ").trim() || cell.trim();
+  const label = text.replace(/\(\s*(?:https?:\/\/)?(?:www\.)?(?:x|twitter)\.com\/?\s*\)/gi, " ").trim();
+  if (label === text) return text;
   // Only a recognized column label can turn an empty profile into a hint.
   if (!HANDLE_HEADER_RE.test(label) && !PROFILE_HEADER_RE.test(label)) return text;
   return /^(?:x|twitter)/i.test(label) ? label : `X ${label}`;
