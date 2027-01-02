@@ -26,6 +26,7 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   expect(await upload("@alice,Profile URL\n@bob,2")).toEqual(["@alice", "@bob"]);
   expect(await upload("X handle,Username\n@Bob,elsewhere")).toEqual(["@bob"]);
   expect(await upload("Username,Twitter Username\nelsewhere,bob")).toEqual(["@bob"]);
+  expect(await upload("“@Alice”\n@Bob: first\n‘@Carol’")).toEqual(["@alice", "@bob", "@carol"]);
 });
 
 test.each([
