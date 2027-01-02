@@ -100,8 +100,8 @@ function handlesInRow(row: string[], columns: HandleColumn[]): string[] {
     for (const { index, profile, explicit } of columns) {
       const value = row[index]?.trim() ?? "";
       if (!value) continue;
-      // A generic Profile URL can link elsewhere, but an X link must agree.
-      if (profile && !explicit && !value.match(HANDLE_TOKEN_RE)) continue;
+      // A mention in another site's query string doesn't make it an X profile.
+      if (profile && !explicit && value.search(HANDLE_TOKEN_RE) !== 0) continue;
       if (profile && !value.startsWith("@") && !PROFILE_RE.test(value)) return [];
       const handle = spreadsheetHandle(value);
       if (!handle || (declared && declared !== handle)) return [];

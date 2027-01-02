@@ -25,6 +25,8 @@ test.each([false, true])("check every row before adding entries (per entry: %s)"
   expect(await upload("Name,Profile URL\nBob,https://x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("Handle,Profile URL\n@bob,https://linkedin.com/in/bob")).toEqual(["@bob"]);
   expect(await upload("Profile URL,Username\nhttps://example.com/bob,bob")).toEqual(["@bob"]);
+  expect(await upload("Username,Profile URL\nbob,https://example.org/profile?user=@alice"))
+    .toEqual(["@bob"]);
   expect(await upload("Username,Profile URL\nbob,x.com/Bob")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,Referrer\nx.com/Bob,@other")).toEqual(["@bob"]);
   expect(await upload("X Profile URL,X handle\n,@alice\nx.com/Bob,")).toEqual(["@alice", "@bob"]);
@@ -45,6 +47,7 @@ test.each([
   ["handle,Referred by @host\nalice,@other", [1]],
   ["X handle,Referrer (@host)\nalice,@other", [1]],
   ["Name,Profile URL\nBob,bobby", [2]],
+  ["Profile URL\nhttps://example.org/profile?user=@alice", [2]],
   ["Username,Profile URL\nother,https://x.com/entrant", [2]],
   ["Profile URL,Handle\nx.com/Alice,@Bob", [2]],
   ["X Profile URL,Referrer\n,@other\nbobby,@other", [2, 3]],
