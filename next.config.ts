@@ -1,4 +1,8 @@
 import type { NextConfig } from "next";
+import {
+  buildHostAliasHeaders,
+  buildHostAliasRedirects,
+} from "./lib/canonical-host";
 import { buildSecurityHeaders } from "./lib/security-headers";
 
 const appVersion =
@@ -16,6 +20,7 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      ...buildHostAliasRedirects(),
       {
         source: "/my-codes/get-started",
         destination: "/get-started",
@@ -49,6 +54,7 @@ const nextConfig: NextConfig = {
         source: "/get-started",
         headers: [{ key: "X-Robots-Tag", value: "index, follow" }],
       },
+      ...buildHostAliasHeaders(),
       {
         source: "/sw.js",
         headers: [
